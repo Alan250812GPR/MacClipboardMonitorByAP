@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "MacClipboard": {
+      "command": "dotnet",
+      "args": [
+        "run",
+        "--project",
+        "/Users/alanparra/RiderProjects/MacClipboardMonitorByAP/MacClipboardMcp/MacClipboardMcp.csproj"
+      ]
+    }
+  }
+}

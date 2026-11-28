@@ -96,6 +96,21 @@ public class ClipboardItem : INotifyPropertyChanged
         }
     }
 
+    // Fijada: no caduca ni se poda por límite (sin exigir cifrado).
+    private bool _isPinned;
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set
+        {
+            if (_isPinned == value) return;
+            _isPinned = value;
+            OnPropertyChanged(nameof(IsPinned));
+            OnPropertyChanged(nameof(PinToolTip));
+            OnPropertyChanged(nameof(PinGlyph));
+        }
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private void OnPropertyChanged(string name) =>
@@ -155,6 +170,12 @@ public class ClipboardItem : INotifyPropertyChanged
     // Se puede encriptar solo el texto que aún no está encriptado.
     [NotMapped]
     public bool CanEncrypt => IsText && !IsEncrypted;
+
+    [NotMapped]
+    public string PinGlyph => IsPinned ? "📌" : "📍";
+
+    [NotMapped]
+    public string PinToolTip => IsPinned ? "Quitar fijado" : "Fijar (no caduca ni se poda)";
 
     [NotMapped]
     public IReadOnlyList<string> FileList =>

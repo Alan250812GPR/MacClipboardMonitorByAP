@@ -9,7 +9,7 @@ namespace MacClipboardMonitor.Services;
 //
 // Esto oculta el contenido en SQLite frente a una mirada casual; no es un
 // cofre frente a alguien con acceso a esta cuenta de macOS. La clave v2 se
-// genera al azar y se guarda en ~/.MacClipboardMonitor.key (permisos 0600).
+// genera al azar y se guarda en Application Support (permisos 0600).
 // Las entradas antiguas (sin prefijo) se descifran con el esquema legado.
 // Al copiar una entrada encriptada, el texto vuelve al portapapeles en claro.
 public static class EncryptionService
@@ -26,9 +26,14 @@ public static class EncryptionService
     private static readonly object KeySync = new();
     private static byte[]? _machineKey;
 
-    private static string KeyPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        ".MacClipboardMonitor.key");
+    private static string KeyPath
+    {
+        get
+        {
+            AppPaths.EnsureInitialized();
+            return AppPaths.KeyPath;
+        }
+    }
 
     public static string? Encrypt(string? plainText)
     {

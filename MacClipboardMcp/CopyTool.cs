@@ -10,9 +10,16 @@ namespace MacClipboardMcp;
 [McpServerToolType]
 public static class CopyTool
 {
-    private static readonly string ConfigPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        "MacClipboardMonitor.config.json");
+    private static readonly string[] ConfigCandidates =
+    {
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "Library", "Application Support", "MacClipboardMonitor",
+            "MacClipboardMonitor.config.json"),
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "MacClipboardMonitor.config.json")
+    };
 
     [McpServerTool, Description(
         "Copia el último código o texto generado al portapapeles de macOS. " +
@@ -42,19 +49,23 @@ public static class CopyTool
             : "Error al escribir en el portapapeles: " + error;
     }
 
-    // Lee el flag McpEnabled del config.json compartido con la app (default: activo).
+    // Lee el flag McpEnabled del config.json compartido con la app (default: desactivado).
     private static bool IsMcpEnabled()
     {
         try
         {
-            if (!File.Exists(ConfigPath)) return true;
+            foreach (var path in ConfigCandidates)
+            {
+                if (!File.Exists(path)) continue;
+                var cfg = JsonSerializer.Deserialize<McpConfig>(File.ReadAllText(path));
+                return cfg?.McpEnabled ?? false;
+            }
 
-            var cfg = JsonSerializer.Deserialize<McpConfig>(File.ReadAllText(ConfigPath));
-            return cfg?.McpEnabled ?? true;
+            return false;
         }
         catch
         {
-            return true;
+            return false;
         }
     }
 
@@ -89,6 +100,6 @@ public static class CopyTool
 
     private sealed class McpConfig
     {
-        public bool McpEnabled { get; set; } = true;
+        public bool McpEnabled { get; set; } = false;
     }
 }

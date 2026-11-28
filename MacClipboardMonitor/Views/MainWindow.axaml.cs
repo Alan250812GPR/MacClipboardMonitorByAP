@@ -48,6 +48,7 @@ public partial class MainWindow : Window
         AddHandler(PointerWheelChangedEvent, OnPreviewWheelTunnel, RoutingStrategies.Tunnel);
 
         ReloadHotkeyConfig();
+        PositionNearCursor();
 
         _globalHook = new TaskPoolGlobalHook();
         
@@ -89,6 +90,30 @@ public partial class MainWindow : Window
     private void OnHideClick(object? sender, RoutedEventArgs e)
     {
         Hide();
+    }
+
+    // Coloca la ventana cerca del menubar (esquina superior derecha del monitor activo).
+    public void PositionNearCursor()
+    {
+        try
+        {
+            var screen = Screens.Primary;
+            if (screen is null) return;
+
+            var working = screen.WorkingArea;
+            var scale = screen.Scaling;
+            var widthPx = (int)(Width * scale);
+            var margin = (int)(12 * scale);
+
+            var x = working.X + working.Width - widthPx - margin;
+            var y = working.Y + margin;
+            Position = new Avalonia.PixelPoint(x, y);
+            WindowStartupLocation = WindowStartupLocation.Manual;
+        }
+        catch
+        {
+            // Si falla, Avalonia mantiene la ubicación por defecto.
+        }
     }
 
     // Clic derecho en una tarjeta: vista previa completa (exenta para encriptadas).
@@ -152,6 +177,7 @@ public partial class MainWindow : Window
                 }
                 else
                 {
+                    PositionNearCursor();
                     Show();
                     Activate();
                     (DataContext as MainWindowViewModel)?.RefreshPermissionState();
@@ -221,7 +247,16 @@ public partial class MainWindow : Window
             case Key.Enter:
                 if (vm.SelectedItem is { } item)
                 {
-                    _ = vm.CopyItemAsync(item);
+                    // Shift+Enter = solo copiar; Enter = pegar y ocultar (estilo Maccy).
+                    if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+                    {
+                        _ = vm.CopyItemAsync(item);
+                    }
+                    else
+                    {
+                        Hide();
+                        _ = vm.PasteItemAsync(item);
+                    }
                 }
                 e.Handled = true;
                 break;

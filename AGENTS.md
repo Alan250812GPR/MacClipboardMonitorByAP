@@ -16,7 +16,7 @@ una ventana flotante que se alterna con `Ctrl+Cmd+V` o con el ícono de la barra
 |-------------|-------------------------------------------------------|
 | UI          | Avalonia 11.3.6 (XAML) + FluentTheme + Inter font    |
 | MVVM        | ReactiveUI (`ReactiveObject`, `ReactiveCommand`, Rx)  |
-| Persistencia| EF Core 9 + SQLite (`MacClipboardMonitor.db` en `~/`) |
+| Persistencia| EF Core 9 + SQLite (Application Support) |
 | Teclado global | SharpHook (hook global de teclado)                |
 | Bandeja     | `TrayIcon` de Avalonia (NSStatusItem en macOS)        |
 | Target      | `net8.0`                                              |
@@ -83,21 +83,21 @@ TrayIcon (App.axaml.cs)
   -> Menú: Mostrar/Ocultar, Borrar historial, Salir
 ```
 
-## Reglas de retención
+## Reglas de retención (defaults 1.1 — configurables en AppConfigService)
 
-| Tipo        | Deduplicación            | Caducidad | Límite |
-|-------------|--------------------------|-----------|--------|
-| Texto       | `Content` ToLower        | 48 horas  | 100 global |
-| Imagen      | `ImageHash` (SHA256)     | 1 hora    | 100 global |
-| Archivo     | `FilePaths` ordenadas    | 1 hora    | 100 global |
-| Encriptado  | no aplica                | nunca     | 100 global (no se poda) |
+| Tipo        | Deduplicación            | Caducidad default | Límite default |
+|-------------|--------------------------|-------------------|----------------|
+| Texto       | `Content` ToLower        | 168 h (7 días)    | 300 global |
+| Imagen      | `ImageHash` (SHA256)     | 72 horas          | 300 global |
+| Archivo     | `FilePaths` ordenadas    | 72 horas          | 300 global |
+| Encriptado / Fijado | no aplica         | nunca             | no se podan |
 
-Las entradas encriptadas (`IsEncrypted=true`) son texto marcado por el usuario que
-**nunca caduca** ni es recortado por el límite; «Borrar historial» las conserva y
-solo se eliminan una a una. Se guardan cifradas en `CipherText` y se descifran al
-vuelo al copiar (la UI solo muestra `••••••••` o el tag). Esto oculta el texto en
-SQLite; no protege frente a quien tenga acceso a esta cuenta de macOS. Al copiar,
-el secreto vuelve al portapapeles del sistema en texto plano.
+Rutas: `~/Library/Application Support/MacClipboardMonitor/` (`AppPaths`).
+Migración automática desde `~/MacClipboardMonitor.*` y `~/.MacClipboardMonitor.key`.
+
+Las entradas encriptadas (`IsEncrypted`) y fijadas (`IsPinned`) **nunca caducan**
+ni se recortan por límite; «Borrar historial» las conserva. MCP es **opt-in**
+(`McpEnabled` default `false`). Enter = pegar+ocultar; Shift+Enter = solo copiar.
 
 ## Responsabilidades de cada archivo (clave)
 

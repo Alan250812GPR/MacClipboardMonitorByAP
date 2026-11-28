@@ -1,0 +1,87 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Build unsigned .dmg (arm64)
+        working-directory: MacClipboardMonitor
+        run: |
+          # Skip auto version bump in CI — use csproj version
+          if [ -f increment_version.sh ]; then
+            chmod +x increment_version.sh build_installer.sh || true
+          fi
+          VERSION="${GITHUB_REF_NAME#v}"
+          # Publish self-contained arm64
+          dotnet publish -c Release -r osx-arm64 --self-contained true -p:PublishSingleFile=true
+          APP_NAME="MacClipboardMonitor"
+          PUBLISH_DIR="./bin/Release/net8.0/osx-arm64/publish"
+          APP_BUNDLE_DIR="./InstallerBuild/${APP_NAME}.app"
+          rm -rf "./InstallerBuild"
+          mkdir -p "$APP_BUNDLE_DIR/Contents/MacOS"
+          mkdir -p "$APP_BUNDLE_DIR/Contents/Resources"
+          cp "$PUBLISH_DIR/$APP_NAME" "$APP_BUNDLE_DIR/Contents/MacOS/"
+          chmod +x "$APP_BUNDLE_DIR/Contents/MacOS/$APP_NAME"
+          cat > "$APP_BUNDLE_DIR/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>CFBundleExecutable</key>
+              <string>$APP_NAME</string>
+              <key>CFBundleIdentifier</key>
+              <string>com.smartraccoon.macclipboardmonitor</string>
+              <key>CFBundleName</key>
+              <string>$APP_NAME</string>
+              <key>CFBundleShortVersionString</key>
+              <string>$VERSION</string>
+              <key>CFBundleVersion</key>
+              <string>$VERSION</string>
+              <key>LSMinimumSystemVersion</key>
+              <string>13.0</string>
+              <key>LSUIElement</key>
+              <true/>
+          </dict>
+          </plist>
+          EOF
+          # Optional ad-hoc sign (does not satisfy Gatekeeper; helps some local installs)
+          codesign --force --deep -s - "$APP_BUNDLE_DIR" || true
+          DMG_NAME="${APP_NAME}_v${VERSION}_arm64.dmg"
+          hdiutil create -volname "${APP_NAME} v${VERSION}" \
+            -srcfolder "./InstallerBuild" -ov -format UDZO "$DMG_NAME"
+          echo "DMG_PATH=MacClipboardMonitor/$DMG_NAME" >> "$GITHUB_ENV"
+          shasum -a 256 "$DMG_NAME" | tee "${DMG_NAME}.sha256"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          generate_release_notes: true
+          body: |
+            ## Install (unsigned)
+
+            This build is **not notarized**. On first open:
+
+            1. Download the `.dmg`, open it, drag the app to Applications (or run from the volume).
+            2. If Gatekeeper blocks it: right-click the app → **Open** → **Open**.
+            3. Or clear quarantine: `xattr -cr /Applications/MacClipboardMonitor.app`
+
+            See [docs/gatekeeper.md](docs/gatekeeper.md).
+          files: |
+            MacClipboardMonitor/*.dmg
+            MacClipboardMonitor/*.sha256

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using MacClipboardMonitor.Data;
 using MacClipboardMonitor.Models;
+using MacClipboardMonitor.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace MacClipboardMonitor.Repositories;
@@ -12,18 +13,24 @@ public class ClipboardRepository : IClipboardRepository
 {
     private readonly AppDbContext _dbContext;
 
-    public ClipboardRepository(AppDbContext dbContext)
+    public AppConfigService Config { get; }
+
+    public ClipboardRepository(AppDbContext dbContext, AppConfigService config)
     {
         _dbContext = dbContext;
+        Config = config;
     }
 
-    public async Task<List<ClipboardItem>> GetRecentItemsAsync(int limit = IClipboardRepository.MaxItems)
+    public async Task<List<ClipboardItem>> GetRecentItemsAsync(int? limit = null)
     {
         await PurgeExpiredAsync();
 
+        var take = limit ?? Config.MaxItems;
         return await _dbContext.ClipboardItems
-            .OrderByDescending(x => x.CreatedAt)
-            .Take(limit)
+            .OrderByDescending(x => x.IsPinned)
+            .ThenByDescending(x => x.CreatedAt)
+            .ThenByDescending(x => x.Id)
+            .Take(take)
             .ToListAsync();
     }
 
@@ -38,21 +45,23 @@ public class ClipboardRepository : IClipboardRepository
             return existing;
         }
 
-        // 2. Limpieza por caducidad: texto >48h, imagen/archivo >1h
+        // 2. Limpieza por caducidad
         await PurgeExpiredAsync();
 
         // 3. Guardar el nuevo elemento
         _dbContext.ClipboardItems.Add(item);
         await _dbContext.SaveChangesAsync();
 
-        // 4. Límite de seguridad global (sin tocar las entradas encriptadas)
+        // 4. Límite de seguridad global (sin tocar encriptadas ni fijadas)
+        var maxItems = Config.MaxItems;
         var count = await _dbContext.ClipboardItems.CountAsync();
-        if (count > IClipboardRepository.MaxItems)
+        if (count > maxItems)
         {
+            var excess = count - maxItems;
             var oldItems = await _dbContext.ClipboardItems
-                .Where(x => !x.IsEncrypted)
+                .Where(x => !x.IsEncrypted && !x.IsPinned)
                 .OrderBy(x => x.CreatedAt)
-                .Take(count - IClipboardRepository.MaxItems)
+                .Take(excess)
                 .ToListAsync();
 
             _dbContext.ClipboardItems.RemoveRange(oldItems);
@@ -118,6 +127,14 @@ public class ClipboardRepository : IClipboardRepository
         await _dbContext.SaveChangesAsync();
     }
 
+    public async Task SetPinnedAsync(int id, bool isPinned)
+    {
+        var tracked = await _dbContext.ClipboardItems.FindAsync(id);
+        if (tracked is null) return;
+        tracked.IsPinned = isPinned;
+        await _dbContext.SaveChangesAsync();
+    }
+
     public async Task DeleteItemAsync(int id)
     {
         var item = await _dbContext.ClipboardItems.FindAsync(id);
@@ -128,24 +145,50 @@ public class ClipboardRepository : IClipboardRepository
         }
     }
 
-    // Conserva las entradas encriptadas: solo se borran una a una.
+    // Conserva las entradas encriptadas y fijadas: solo se borran una a una.
     public async Task ClearAllAsync()
     {
         await _dbContext.ClipboardItems
-            .Where(x => !x.IsEncrypted)
+            .Where(x => !x.IsEncrypted && !x.IsPinned)
             .ExecuteDeleteAsync();
     }
 
     public async Task PurgeExpiredAsync()
     {
         var now = DateTime.Now;
-        var textCutoff = now.AddHours(-48);
-        var fileCutoff = now.AddHours(-1);
+        var textHours = Config.TextRetentionHours;
+        var imageHours = Config.ImageRetentionHours;
+        var fileHours = Config.FileRetentionHours;
 
-        await _dbContext.ClipboardItems
-            .Where(x => !x.IsEncrypted &&
-                        ((x.Type == ClipboardItemType.Texto && x.CreatedAt < textCutoff) ||
-                         (x.Type != ClipboardItemType.Texto && x.CreatedAt < fileCutoff)))
-            .ExecuteDeleteAsync();
+        // 0 = nunca caduca para ese tipo.
+        if (textHours > 0)
+        {
+            var textCutoff = now.AddHours(-textHours);
+            await _dbContext.ClipboardItems
+                .Where(x => !x.IsEncrypted && !x.IsPinned &&
+                            x.Type == ClipboardItemType.Texto &&
+                            x.CreatedAt < textCutoff)
+                .ExecuteDeleteAsync();
+        }
+
+        if (imageHours > 0)
+        {
+            var imageCutoff = now.AddHours(-imageHours);
+            await _dbContext.ClipboardItems
+                .Where(x => !x.IsEncrypted && !x.IsPinned &&
+                            x.Type == ClipboardItemType.Imagen &&
+                            x.CreatedAt < imageCutoff)
+                .ExecuteDeleteAsync();
+        }
+
+        if (fileHours > 0)
+        {
+            var fileCutoff = now.AddHours(-fileHours);
+            await _dbContext.ClipboardItems
+                .Where(x => !x.IsEncrypted && !x.IsPinned &&
+                            x.Type == ClipboardItemType.Archivo &&
+                            x.CreatedAt < fileCutoff)
+                .ExecuteDeleteAsync();
+        }
     }
 }

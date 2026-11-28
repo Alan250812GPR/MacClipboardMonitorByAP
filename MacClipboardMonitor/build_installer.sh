@@ -80,15 +80,11 @@ if [ -n "$DEVELOPER_ID_APPLICATION" ]; then
   codesign --deep --force --sign "$DEVELOPER_ID_APPLICATION" "$APP_BUNDLE_DIR"
 fi
 
-if [ -n "$NOTARY_API_KEY_ID" ] && [ -n "$NOTARY_API_KEY" ]; then
-  echo "☁️  Notarizando..."
-  xcrun notarytool submit "$APP_BUNDLE_DIR" \
-    --keychain-profile "notary" \
-    --wait \
-    --apple-id "${NOTARY_EMAIL:-}" \
-    --team-id "${NOTARY_TEAM_ID:-}" \
-    >/dev/null 2>&1 || true
-  xcrun stapler staple "$APP_BUNDLE_DIR" >/dev/null 2>&1 || true
+# Notarización desactivada a propósito (distribución unsigned).
+# Ver docs/gatekeeper.md. Firma ad-hoc opcional si no hay Developer ID:
+if [ -z "$DEVELOPER_ID_APPLICATION" ]; then
+  echo "🔏 Firma ad-hoc (no pasa Gatekeeper completo)..."
+  codesign --force --deep -s - "$APP_BUNDLE_DIR" >/dev/null 2>&1 || true
 fi
 
 echo "💿 Creando imagen de disco (.dmg)..."

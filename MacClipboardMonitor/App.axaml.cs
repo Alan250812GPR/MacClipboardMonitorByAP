@@ -18,6 +18,7 @@ public partial class App : Application
     private MainWindowViewModel? _viewModel;
     private AppDbContext? _dbContext;
     private MainWindow? _mainWindow;
+    private NativeMenuItem? _pauseMenuItem;
 
     public override void Initialize()
     {
@@ -42,11 +43,12 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            AppPaths.EnsureInitialized();
             var config = AppConfigService.Load();
             _mainWindow = new MainWindow(config);
 
             _dbContext = new AppDbContext();
-            var repository = new ClipboardRepository(_dbContext);
+            var repository = new ClipboardRepository(_dbContext, config);
             var clipboardService = new PollingClipboardMonitorService(_mainWindow.Clipboard!);
             var pasteService = new MacPasteService();
 
@@ -60,7 +62,7 @@ public partial class App : Application
 
             SetupTrayIcon(desktop, _mainWindow, _viewModel);
 
-            AutoStartManager.RegisterAutoStart();
+            AutoStartManager.Apply(config.LaunchAtLogin);
 
             desktop.Exit += (_, _) => ReleaseRuntime();
         }
@@ -99,6 +101,27 @@ public partial class App : Application
         var toggleItem = new NativeMenuItem { Header = "Mostrar / Ocultar" };
         toggleItem.Click += (_, _) => ToggleWindow(window);
 
+        _pauseMenuItem = new NativeMenuItem { Header = viewModel.IsPaused ? "Reanudar captura" : "Pausar captura" };
+        _pauseMenuItem.Click += (_, _) =>
+        {
+            if (viewModel.TogglePauseCommand.CanExecute(null))
+                viewModel.TogglePauseCommand.Execute(null);
+            if (_pauseMenuItem is not null)
+                _pauseMenuItem.Header = viewModel.IsPaused ? "Reanudar captura" : "Pausar captura";
+        };
+
+        var settingsItem = new NativeMenuItem { Header = "Ajustes…" };
+        settingsItem.Click += (_, _) =>
+        {
+            if (!window.IsVisible)
+            {
+                window.Show();
+                window.Activate();
+            }
+            if (viewModel.OpenSettingsCommand.CanExecute(null))
+                viewModel.OpenSettingsCommand.Execute(null);
+        };
+
         var clearItem = new NativeMenuItem { Header = "Borrar historial" };
         clearItem.Click += (_, _) =>
         {
@@ -113,6 +136,9 @@ public partial class App : Application
 
         var menu = new NativeMenu();
         menu.Items.Add(toggleItem);
+        menu.Items.Add(_pauseMenuItem);
+        menu.Items.Add(settingsItem);
+        menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(clearItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(quitItem);
@@ -139,6 +165,7 @@ public partial class App : Application
         }
         else
         {
+            window.PositionNearCursor();
             window.Show();
             window.Activate();
             if (window.DataContext is MainWindowViewModel vm)

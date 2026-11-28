@@ -1,14 +1,23 @@
 # MacClipboardMonitor — Gestor de historial de portapapeles para macOS
 
-[![Version](https://img.shields.io/badge/version-1.0.6-blue)](MacClipboardMonitor/MacClipboardMonitor.csproj)
+[![Version](https://img.shields.io/badge/version-1.1.0-blue)](MacClipboardMonitor/MacClipboardMonitor.csproj)
 [![.NET](https://img.shields.io/badge/.NET-8.0-512BD4)](https://dotnet.microsoft.com)
 [![Avalonia](https://img.shields.io/badge/Avalonia-11.3.6-8A2BE2)](https://avaloniaui.net)
 [![Platform](https://img.shields.io/badge/platform-macOS%2013%2B-lightgrey)](https://www.apple.com/macos)
-[![Licencia](https://img.shields.io/badge/licencia-MS--PL-green)](LICENCE)
+[![Licencia](https://img.shields.io/badge/licencia-MS--PL-green)](LICENSE)
 
 [English](README.md) | **Español**
 
-> La experiencia `Win + V` de Windows, nativa para macOS. Captura texto, imágenes y archivos automáticamente, organízalos cronológicamente y pégalos donde quieras con una sola combinación de teclas.
+> La experiencia `Win + V` de Windows, nativa para macOS. Captura texto, imágenes y archivos, fija lo importante, pega con una tecla — y opcionalmente conecta agentes AI vía MCP.
+
+---
+
+## Privacidad
+
+- **100% local** — SQLite en tu Mac, sin telemetría ni sync en la nube.
+- Datos en `~/Library/Application Support/MacClipboardMonitor/`.
+- Puedes **pausar** la captura; gestores de contraseñas se ignoran por defecto.
+- La encriptación oculta texto en la DB; no es un cofre frente a quien tenga tu cuenta de macOS.
 
 ---
 
@@ -32,14 +41,15 @@
   - Texto: `Content` insensible a mayúsculas (`OrdinalIgnoreCase`)
   - Imagen: hash `SHA-256` (`ImageHash`)
   - Archivo: `FilePaths` ordenadas (el mismo conjunto de archivos es una sola entrada)
-- **Retención universal**
-  | Tipo | Deduplicación | Caducidad | Límite global |
+- **Retención configurable** (defaults 1.1)
+  | Tipo | Deduplicación | Caducidad por defecto | Límite |
   |---|---|---|---|
-  | Texto | `Content` ToLower | 48 horas | 100 |
-  | Imagen | `ImageHash` | 1 hora | 100 |
-  | Archivo | `FilePaths` | 1 hora | 100 |
-  | Encriptado | n/a | **nunca** | exento de purga |
-- **Purga automática** — cada 60 segundos en memoria y en SQLite; las entradas encriptadas nunca caducan.
+  | Texto | `Content` ToLower | 7 días | 300 |
+  | Imagen | `ImageHash` | 72 horas | 300 |
+  | Archivo | `FilePaths` | 72 horas | 300 |
+  | Encriptado / **Fijado** | n/a | **nunca** | exento de poda |
+- **Purga automática** — cada 60 segundos; pins y encriptadas no caducan.
+- **Pausa + apps ignoradas** — bandeja / Ajustes; lista por defecto incluye 1Password, Bitwarden, etc.
 
 ### Búsqueda y organización
 - **Búsqueda instantánea** — debounce de 250 ms, filtra texto y nombres de archivo; las entradas encriptadas se buscan por su tag/título, no por el contenido.
@@ -51,16 +61,18 @@
 - **Vista previa de imágenes** — overlay dedicado con `LayoutTransformControl` y zoom. Se mantiene como overlay separado para un control más fino.
 
 ### Acciones
-- **Clic simple** — copia al portapapeles (las encriptadas se descifran al vuelo; se suprime la re-captura del secreto en texto plano mediante huella SHA-256).
-- **Doble clic** — copia y pega directamente en la app activa (`CGEvent Cmd+V`). Requiere permiso de Accesibilidad.
-- **Borrar individual** y **Borrar historial** (las entradas encriptadas se conservan hasta borrarlas una a una).
-- **Encriptación** oculta el texto en SQLite con una clave AES-256 de este Mac (`~/.MacClipboardMonitor.key`). No es un cofre frente a quien tenga acceso a esta cuenta. Al copiar una entrada encriptada, el secreto vuelve al portapapeles del sistema en texto plano.
+- **Clic simple** — copia al portapapeles (las encriptadas se descifran al vuelo).
+- **Enter** — pega y oculta · **Shift+Enter** — solo copia · **Doble clic** — pega (`CGEvent Cmd+V`, requiere Accesibilidad).
+- **📌 Fijar** — no caduca ni se poda sin exigir cifrado.
+- **Borrar individual** y **Borrar historial** (conserva encriptadas y fijadas).
+- **Encriptación** AES-256 en Application Support. Al copiar, el secreto vuelve al portapapeles en claro.
 
 ### Integración con el sistema
-- **Atajo global configurable** — por defecto `Ctrl + Cmd + V` vía `SharpHook` (`TaskPoolGlobalHook`). Reconfigurable desde Ajustes (⚙️) a cualquier `Ctrl`/`Cmd` + letra o `F1–F12`. Persistido en `~/MacClipboardMonitor.config.json`.
-- **`TrayIcon` en la barra de menú** — `NSStatusItem` con ícono plantilla (`tray.png`), menú: Mostrar/Ocultar, Borrar historial, Salir. Clic en el ícono alterna la ventana.
-- **Inicio al iniciar sesión** — `LaunchAgent` plist vía `AutoStartManager` (sin `KeepAlive`, así la app se puede cerrar manualmente).
-- **Ventana flotante sin marco** — `SystemDecorations=None`, `Topmost=True`, `CornerRadius=12`, arrastre con `BeginMoveDrag`, `LSUIElement=true` (sin ícono en el Dock).
+- **Atajo global configurable** — por defecto `Ctrl + Cmd + V`. Persistido en Application Support.
+- **Tray** — Mostrar/Ocultar, Pausar, Ajustes, Borrar, Salir.
+- **Inicio al login** — toggle en Ajustes (LaunchAgent, sin KeepAlive).
+- **MCP** — opt-in; ver [docs/mcp.md](docs/mcp.md).
+- **Instalación unsigned** — [docs/gatekeeper.md](docs/gatekeeper.md).
 
 ---
 
@@ -74,16 +86,13 @@
 
 ## Instalación
 
-### Opción A — Para usuarios (recomendado)
+### Opción A — GitHub Release (recomendado)
 
-```bash
-# Genera el .app y el .dmg (scripts incluidos)
-./MacClipboardMonitor/build_installer.sh
-# o
-./MacClipboardMonitor/compiler.sh
-./MacClipboardMonitor/CompilerJustMac.sh
-```
-El `.app` se publica como `WinExe` (`LSUIElement=true`) — no aparece ventana de Terminal.
+1. Descarga el `.dmg` de [Releases](../../releases).
+2. Ábrelo y ejecuta la app (o cópiala a Aplicaciones).
+3. El build es **unsigned** — sigue [docs/gatekeeper.md](docs/gatekeeper.md) (clic derecho → Abrir).
+
+También puedes generar el `.dmg` localmente con `./MacClipboardMonitor/build_installer.sh`.
 
 ### Opción B — Desde el código fuente
 
@@ -102,32 +111,35 @@ dotnet run --project MacClipboardMonitor
 
 ## Uso
 
-1. Copia cualquier cosa — texto, una imagen o archivos — aparecerá arriba del historial.
-2. Pulsa `Ctrl + Cmd + V` (o tu atajo personalizado) o haz clic en el ícono de la barra de menú para mostrar/ocultar la ventana.
-3. **Clic** en una tarjeta para copiar · **Doble clic** para pegar directamente · **Clic derecho** para vista previa completa de solo lectura.
-4. Pulsa **🔒** en una tarjeta de texto para encriptarla — se te pedirá un tag/título. Las tarjetas encriptadas muestran el tag (o `••••••••` si no tiene) y el distintivo `🔒 Encriptado`.
-5. Pulsa **✎** en una tarjeta encriptada para editar su tag.
-6. Usa el campo de búsqueda para filtrar. Pulsa `⚙️` para cambiar el atajo, `🗑️` para borrar todo, `✕` para ocultar.
+1. Copia cualquier cosa — aparece arriba (salvo pausa / app ignorada).
+2. Pulsa `Ctrl + Cmd + V` o el ícono de la barra de menú.
+3. **Enter** pega y oculta · **Shift+Enter** / clic copia · doble clic pega · clic derecho preview · **📌** fija · **⏸** pausa.
+4. **🔒** encripta texto con tag · **✎** edita el tag.
+5. Ajustes: atajo, login, retención, apps ignoradas, MCP.
 
 **Atajos de teclado**
 
 | Tecla | Acción |
 |---|---|
 | `↑` / `↓` | Navegar historial |
-| `Enter` | Copiar elemento seleccionado |
-| `Esc` | Cerrar diálogo de tag → vista previa completa → vista previa de imagen → ajustes → ocultar ventana |
-| `Ctrl + rueda` | Zoom en vistas previas de imágenes |
+| `Enter` | Pegar y ocultar |
+| `Shift + Enter` | Solo copiar |
+| `Esc` | Cerrar overlays / ocultar |
+| `Ctrl + rueda` | Zoom en vistas previas |
 
 ---
 
 ## Configuración y datos
 
-| Archivo | Ubicación | Propósito |
-|---|---|---|
-| Base de datos | `~/MacClipboardMonitor.db` | SQLite vía EF Core 9 (`EnsureCreated` + `ALTER TABLE` idempotente — sin migraciones) |
-| Configuración | `~/MacClipboardMonitor.config.json` | `HotkeyModifiers`, `HotkeyKey`, `LatestVersion` |
+Todo bajo `~/Library/Application Support/MacClipboardMonitor/` (migración automática desde `~/`):
 
-Para reiniciar: cierra la app y borra cualquiera de los dos archivos — se recrearán al iniciar.
+| Archivo | Propósito |
+|---|---|
+| `MacClipboardMonitor.db` | Historial SQLite |
+| `MacClipboardMonitor.config.json` | Atajo, retención, pause, MCP, etc. |
+| `.MacClipboardMonitor.key` | Clave AES local |
+
+Para reiniciar: cierra la app y borra esa carpeta.
 
 ---
 

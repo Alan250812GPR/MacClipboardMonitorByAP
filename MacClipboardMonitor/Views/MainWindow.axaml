@@ -12,7 +12,7 @@
         Title="MacClipboardMonitor"
         
         Width="350" Height="550"
-        WindowStartupLocation="CenterScreen"
+        WindowStartupLocation="Manual"
         SystemDecorations="None"
         Topmost="True"
         ShowInTaskbar="False"
@@ -86,7 +86,8 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/> 
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2" IsHitTestVisible="False">
@@ -94,12 +95,23 @@
                                FontSize="20"
                                FontWeight="Bold"
                                Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}" />
-                    <TextBlock Text="Historial de copiado"
+                    <TextBlock Text="{Binding StatusSubtitle}"
                                FontSize="12"
                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
                 </StackPanel>
                 
                 <Button Grid.Column="1" 
+                        Classes="icon-button"
+                        Command="{Binding TogglePauseCommand}"
+                        Width="34"
+                        Height="34"
+                        CornerRadius="17"
+                        Margin="0,0,6,0"
+                        ToolTip.Tip="{Binding PauseButtonText}">
+                    <TextBlock Text="⏸" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Button>
+
+                <Button Grid.Column="2" 
                         Classes="icon-button"
                         Command="{Binding OpenSettingsCommand}"
                         Width="34"
@@ -110,18 +122,18 @@
                     <TextBlock Text="⚙️" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Button>
 
-                <Button Grid.Column="2" 
+                <Button Grid.Column="3" 
                         Classes="icon-button"
                         Command="{Binding ClearHistoryCommand}"
                         Width="34"
                         Height="34"
                         CornerRadius="17"
                         Margin="0,0,6,0"
-                        ToolTip.Tip="Borrar historial (conserva las entradas encriptadas)">
+                        ToolTip.Tip="Borrar historial (conserva encriptadas y fijadas)">
                     <TextBlock Text="🗑️" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Button>
 
-                <Button Grid.Column="3" 
+                <Button Grid.Column="4" 
                         Classes="icon-button"
                         Click="OnHideClick"
                         Width="34"
@@ -132,26 +144,38 @@
                 </Button>
             </Grid>
 
-            <Grid Grid.Row="1" Margin="16,0,16,10">
-                <TextBox Text="{Binding SearchText}"
-                         Watermark="Buscar..."
-                         FontSize="13"
-                         CornerRadius="8" />
-                <Button Classes="icon-button"
-                        Width="24"
-                        Height="24"
-                        CornerRadius="12"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Center"
-                        Margin="0,0,6,0"
-                        IsVisible="{Binding HasSearchText}"
-                        Command="{Binding ClearSearchCommand}"
-                        ToolTip.Tip="Limpiar búsqueda">
-                    <TextBlock Text="✕" FontSize="11" FontWeight="Bold"
-                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Button>
-            </Grid>
+            <StackPanel Grid.Row="1" Margin="16,0,16,10" Spacing="8">
+                <Grid>
+                    <TextBox Text="{Binding SearchText}"
+                             Watermark="Buscar..."
+                             FontSize="13"
+                             CornerRadius="8" />
+                    <Button Classes="icon-button"
+                            Width="24"
+                            Height="24"
+                            CornerRadius="12"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Margin="0,0,6,0"
+                            IsVisible="{Binding HasSearchText}"
+                            Command="{Binding ClearSearchCommand}"
+                            ToolTip.Tip="Limpiar búsqueda">
+                        <TextBlock Text="✕" FontSize="11" FontWeight="Bold"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Button>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Content="Todos" Padding="8,4" CornerRadius="6" FontSize="11"
+                            Command="{Binding SetFilterAllCommand}" />
+                    <Button Content="Texto" Padding="8,4" CornerRadius="6" FontSize="11"
+                            Command="{Binding SetFilterTextCommand}" />
+                    <Button Content="Imágenes" Padding="8,4" CornerRadius="6" FontSize="11"
+                            Command="{Binding SetFilterImagesCommand}" />
+                    <Button Content="Archivos" Padding="8,4" CornerRadius="6" FontSize="11"
+                            Command="{Binding SetFilterFilesCommand}" />
+                </StackPanel>
+            </StackPanel>
 
             <Border Grid.Row="2"
                     Margin="16,0,16,8"
@@ -261,6 +285,9 @@
                                         <Border IsVisible="{Binding IsSecret}" CornerRadius="4" Padding="6,1" Background="{DynamicResource SystemControlHighlightListAccentLowBrush}">
                                             <TextBlock Text="🔒 Encriptado" FontSize="10" Foreground="{DynamicResource SystemControlHighlightAccentBrush}" />
                                         </Border>
+                                        <Border IsVisible="{Binding IsPinned}" CornerRadius="4" Padding="6,1" Background="{DynamicResource SystemControlHighlightListAccentLowBrush}">
+                                            <TextBlock Text="📌 Fijado" FontSize="10" Foreground="{DynamicResource SystemControlHighlightAccentBrush}" />
+                                        </Border>
                                         <Border IsVisible="{Binding IsImage}" CornerRadius="4" Padding="6,1" Background="{DynamicResource SystemControlHighlightListAccentLowBrush}">
                                             <TextBlock Text="Imagen" FontSize="10" Foreground="{DynamicResource SystemControlHighlightAccentBrush}" />
                                         </Border>
@@ -275,6 +302,15 @@
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="1" VerticalAlignment="Top" Spacing="4">
+                                    <Button Classes="icon-button"
+                                            Width="26"
+                                            Height="26"
+                                            CornerRadius="13"
+                                            Command="{Binding #RootWindow.((vm:MainWindowViewModel)DataContext).TogglePinCommand}"
+                                            CommandParameter="{Binding}"
+                                            ToolTip.Tip="{Binding PinToolTip}">
+                                        <TextBlock Text="{Binding PinGlyph}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Button>
                                     <Button Classes="icon-button"
                                             Width="26"
                                             Height="26"
@@ -551,62 +587,53 @@
                 </Grid>
             </Border>
 
-            <!-- Ajustes (atajo global configurable) -->
+            <!-- Ajustes -->
             <Border Grid.Row="0"
                     Grid.RowSpan="4"
                     CornerRadius="12"
                     Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
                     IsVisible="{Binding IsSettingsOpen}">
-                <Grid Margin="16">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16" Spacing="10">
+                        <Grid Margin="0,0,0,4">
+                            <TextBlock Text="Ajustes"
+                                       FontSize="16"
+                                       FontWeight="Bold"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+                            <Button Classes="icon-button"
+                                    Width="30"
+                                    Height="30"
+                                    CornerRadius="15"
+                                    HorizontalAlignment="Right"
+                                    Command="{Binding CloseSettingsCommand}"
+                                    ToolTip.Tip="Cerrar ajustes">
+                                <TextBlock Text="✕" FontSize="13" FontWeight="Bold"
+                                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                        </Grid>
 
-                    <Grid Grid.Row="0" Margin="0,0,0,14">
-                        <TextBlock Text="Ajustes"
-                                   FontSize="16"
-                                   FontWeight="Bold"
-                                   VerticalAlignment="Center"
-                                   Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}" />
-                        <Button Classes="icon-button"
-                                Width="30"
-                                Height="30"
-                                CornerRadius="15"
-                                HorizontalAlignment="Right"
-                                Command="{Binding CloseSettingsCommand}"
-                                ToolTip.Tip="Cerrar ajustes">
-                            <TextBlock Text="✕" FontSize="13" FontWeight="Bold"
-                                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Button>
-                    </Grid>
+                        <TextBlock Text="{Binding AppVersionDisplay}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
 
-                    <TextBlock Grid.Row="1"
-                               Text="Atajo global (mostrar / ocultar)"
-                               FontSize="12"
-                               Margin="0,0,0,6"
-                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                        <TextBlock Text="Atajo global (mostrar / ocultar)"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
 
-                    <Border Grid.Row="2"
-                            Padding="10,8"
-                            CornerRadius="8"
-                            Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
-                            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
-                            BorderThickness="1"
-                            Margin="0,0,0,10">
-                        <TextBlock Text="{Binding HotkeyDisplay}"
-                                   FontSize="15"
-                                   FontWeight="Bold"
-                                   HorizontalAlignment="Center"
-                                   Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}" />
-                    </Border>
+                        <Border Padding="10,8"
+                                CornerRadius="8"
+                                Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+                                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                                BorderThickness="1">
+                            <TextBlock Text="{Binding HotkeyDisplay}"
+                                       FontSize="15"
+                                       FontWeight="Bold"
+                                       HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+                        </Border>
 
-                    <StackPanel Grid.Row="3" Spacing="8">
                         <Button Command="{Binding StartRecordingCommand}"
                                 IsEnabled="{Binding !IsRecordingHotkey}"
                                 Content="{Binding RecordButtonText}"
@@ -618,16 +645,64 @@
                                 HorizontalAlignment="Stretch"
                                 CornerRadius="8"
                                 Padding="10,8" />
-                        <TextBlock FontSize="11"
-                                   TextWrapping="Wrap"
-                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
-                                   Text="Usa una letra o tecla F1-F12 con al menos Ctrl o Cmd. Esc cancela la grabación." />
-                    </StackPanel>
 
-                    <StackPanel Grid.Row="4" Margin="0,4,0,0" Spacing="6">
-                        <TextBlock Text="Integración MCP (ChatGPT / Claude)"
+                        <ToggleSwitch IsChecked="{Binding LaunchAtLogin}"
+                                      OnContent="Al iniciar sesión"
+                                      OffContent="No al iniciar"
+                                      Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+
+                        <ToggleSwitch IsChecked="{Binding IsPaused}"
+                                      OnContent="Captura pausada"
+                                      OffContent="Capturando"
+                                      Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+
+                        <TextBlock Text="Límite de historial"
                                    FontSize="12"
-                                   Margin="0,0,0,2"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                        <NumericUpDown Value="{Binding MaxItems}"
+                                       Minimum="50"
+                                       Maximum="2000"
+                                       Increment="50"
+                                       FormatString="0" />
+
+                        <TextBlock Text="Retención texto (horas, 0 = nunca)"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                        <NumericUpDown Value="{Binding TextRetentionHours}"
+                                       Minimum="0"
+                                       Maximum="8760"
+                                       Increment="24"
+                                       FormatString="0" />
+
+                        <TextBlock Text="Retención imágenes (horas, 0 = nunca)"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                        <NumericUpDown Value="{Binding ImageRetentionHours}"
+                                       Minimum="0"
+                                       Maximum="8760"
+                                       Increment="12"
+                                       FormatString="0" />
+
+                        <TextBlock Text="Retención archivos (horas, 0 = nunca)"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                        <NumericUpDown Value="{Binding FileRetentionHours}"
+                                       Minimum="0"
+                                       Maximum="8760"
+                                       Increment="12"
+                                       FormatString="0" />
+
+                        <TextBlock Text="Apps a ignorar (separadas por |)"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                        <TextBox Text="{Binding IgnoreApps}"
+                                 FontSize="12"
+                                 TextWrapping="Wrap"
+                                 AcceptsReturn="False"
+                                 MinHeight="48" />
+
+                        <TextBlock Text="Integración MCP (ChatGPT / Claude / Cursor)"
+                                   FontSize="12"
                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
                         <ToggleSwitch IsChecked="{Binding IsMcpEnabled}"
                                       OnContent="Activado"
@@ -636,14 +711,13 @@
                         <TextBlock FontSize="10.5"
                                    TextWrapping="Wrap"
                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
-                                   Text="Permite que un cliente MCP local envíe texto al portapapeles y al historial. No hay autenticación extra: desactívalo si no lo usas." />
+                                   Text="Opt-in: permite que un cliente MCP local envíe texto al portapapeles. Sin autenticación extra." />
                         <TextBlock FontSize="10.5"
                                    TextWrapping="Wrap"
-                                   Margin="0,8,0,0"
                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
-                                   Text="Las entradas encriptadas ocultan el texto en el historial con una clave de este Mac. Al copiarlas, el secreto vuelve al portapapeles en texto plano. «Borrar historial» no elimina las encriptadas." />
+                                   Text="Enter pega y oculta · Shift+Enter solo copia · 📌 fija sin caducar · datos en ~/Library/Application Support/MacClipboardMonitor/" />
                     </StackPanel>
-                </Grid>
+                </ScrollViewer>
             </Border>
         </Grid>
     </Border>

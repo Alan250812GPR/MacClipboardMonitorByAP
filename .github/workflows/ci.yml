@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore
+        run: dotnet restore MacClipboardMonitor.sln
+
+      - name: Build
+        run: dotnet build MacClipboardMonitor.sln -c Release --no-restore
+
+      - name: Test
+        run: |
+          if [ -d MacClipboardMonitor.Tests ]; then
+            dotnet test MacClipboardMonitor.Tests/MacClipboardMonitor.Tests.csproj -c Release --no-build || \
+            dotnet test MacClipboardMonitor.Tests/MacClipboardMonitor.Tests.csproj -c Release
+          else
+            echo "No test project yet — build-only CI"
+          fi

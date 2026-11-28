@@ -29,7 +29,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     private readonly SourceList<ClipboardItem> _historyList = new SourceList<ClipboardItem>();
     private readonly Task _historyLoaded;
     private bool _disposed;
-    
+
     public ICommand ClearHistoryCommand { get; }
     public ICommand DeleteItemCommand { get; }
     public ICommand ClearSearchCommand { get; }
@@ -46,13 +46,17 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     public ICommand CancelTagDialogCommand { get; }
     public ICommand EditTagCommand { get; }
     public ICommand SaveTagCommand { get; }
+    public ICommand TogglePinCommand { get; }
+    public ICommand TogglePauseCommand { get; }
     public ICommand OpenAccessibilitySettingsCommand { get; }
     public ICommand VerifyPermissionCommand { get; }
     public ICommand SkipWelcomeCommand { get; }
 
-    // Comparador estable para historial: fecha DESC, id DESC
+    // Comparador estable: fijadas arriba, luego fecha DESC, id DESC
     private static readonly IComparer<ClipboardItem> HistoryComparer = Comparer<ClipboardItem>.Create((a, b) =>
     {
+        int pin = b.IsPinned.CompareTo(a.IsPinned);
+        if (pin != 0) return pin;
         int c = b.CreatedAt.CompareTo(a.CreatedAt);
         if (c != 0) return c;
         return b.Id.CompareTo(a.Id);
@@ -63,6 +67,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
 
     // Texto de búsqueda para filtrar el historial.
     private string _searchText = string.Empty;
+
     public string SearchText
     {
         get => _searchText;
@@ -75,11 +80,39 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
 
     public bool HasSearchText => !string.IsNullOrWhiteSpace(SearchText);
 
+    // Filtro por tipo: 0=Todos, 1=Texto, 2=Imágenes, 3=Archivos
+    private int _typeFilter;
+
+    public int TypeFilter
+    {
+        get => _typeFilter;
+        set
+        {
+            if (_typeFilter == value) return;
+            this.RaiseAndSetIfChanged(ref _typeFilter, value);
+            this.RaisePropertyChanged(nameof(IsFilterAll));
+            this.RaisePropertyChanged(nameof(IsFilterText));
+            this.RaisePropertyChanged(nameof(IsFilterImages));
+            this.RaisePropertyChanged(nameof(IsFilterFiles));
+        }
+    }
+
+    public bool IsFilterAll => TypeFilter == 0;
+    public bool IsFilterText => TypeFilter == 1;
+    public bool IsFilterImages => TypeFilter == 2;
+    public bool IsFilterFiles => TypeFilter == 3;
+
+    public ICommand SetFilterAllCommand { get; }
+    public ICommand SetFilterTextCommand { get; }
+    public ICommand SetFilterImagesCommand { get; }
+    public ICommand SetFilterFilesCommand { get; }
+
     private readonly ReadOnlyObservableCollection<ClipboardItem> _history;
     public ReadOnlyObservableCollection<ClipboardItem> History => _history;
 
     // Vista previa ampliada de imágenes.
     private bool _isImagePreviewOpen;
+
     public bool IsImagePreviewOpen
     {
         get => _isImagePreviewOpen;
@@ -88,6 +121,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
 
     private Bitmap? _previewBitmap;
     private Bitmap? _previewImageSource;
+
     public Bitmap? PreviewImageSource
     {
         get => _previewImageSource;
@@ -95,6 +129,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     private double _previewZoom = 1.0;
+
     public double PreviewZoom
     {
         get => _previewZoom;
@@ -103,6 +138,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
 
     // Vista previa completa (clic derecho) — solo lectura, exenta para encriptadas.
     private bool _isFullPreviewOpen;
+
     public bool IsFullPreviewOpen
     {
         get => _isFullPreviewOpen;
@@ -110,6 +146,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     private ClipboardItem? _fullPreviewItem;
+
     public ClipboardItem? FullPreviewItem
     {
         get => _fullPreviewItem;
@@ -117,6 +154,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     private string? _fullPreviewText;
+
     public string? FullPreviewText
     {
         get => _fullPreviewText;
@@ -125,6 +163,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
 
     private Bitmap? _fullPreviewBitmap;
     private Bitmap? _fullPreviewImageSource;
+
     public Bitmap? FullPreviewImageSource
     {
         get => _fullPreviewImageSource;
@@ -133,6 +172,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
 
     // Diálogo de tag/título para encriptadas.
     private bool _isTagDialogOpen;
+
     public bool IsTagDialogOpen
     {
         get => _isTagDialogOpen;
@@ -140,6 +180,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     private string _pendingTag = string.Empty;
+
     public string PendingTag
     {
         get => _pendingTag;
@@ -157,6 +198,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     public event Action? HotkeyChanged;
 
     private bool _isSettingsOpen;
+
     public bool IsSettingsOpen
     {
         get => _isSettingsOpen;
@@ -164,20 +206,132 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     private bool _isMcpEnabled;
+
     public bool IsMcpEnabled
     {
         get => _isMcpEnabled;
         set
         {
-            if (this.RaiseAndSetIfChanged(ref _isMcpEnabled, value))
-            {
-                _config.McpEnabled = value;
-                _config.Save();
-            }
+            if (_isMcpEnabled == value) return;
+            this.RaiseAndSetIfChanged(ref _isMcpEnabled, value);
+            _config.McpEnabled = value;
+            _config.Save();
         }
     }
 
+    private bool _isPaused;
+
+    public bool IsPaused
+    {
+        get => _isPaused;
+        set
+        {
+            if (_isPaused == value) return;
+            this.RaiseAndSetIfChanged(ref _isPaused, value);
+            _config.IsPaused = value;
+            _config.Save();
+            this.RaisePropertyChanged(nameof(PauseButtonText));
+            this.RaisePropertyChanged(nameof(StatusSubtitle));
+        }
+    }
+
+    public string PauseButtonText => IsPaused ? "Reanudar captura" : "Pausar captura";
+    public string StatusSubtitle => IsPaused ? "Captura pausada" : "Historial de copiado";
+
+    private bool _launchAtLogin;
+
+    public bool LaunchAtLogin
+    {
+        get => _launchAtLogin;
+        set
+        {
+            if (_launchAtLogin == value) return;
+            this.RaiseAndSetIfChanged(ref _launchAtLogin, value);
+            _config.LaunchAtLogin = value;
+            _config.Save();
+            AutoStartManager.Apply(value);
+        }
+    }
+
+    private decimal _maxItems;
+
+    public decimal MaxItems
+    {
+        get => _maxItems;
+        set
+        {
+            var clamped = Math.Clamp((int)value, 50, 2000);
+            if (_maxItems == clamped) return;
+            this.RaiseAndSetIfChanged(ref _maxItems, clamped);
+            _config.MaxItems = clamped;
+            _config.Save();
+        }
+    }
+
+    private decimal _textRetentionHours;
+
+    public decimal TextRetentionHours
+    {
+        get => _textRetentionHours;
+        set
+        {
+            var clamped = Math.Max(0, (int)value);
+            if (_textRetentionHours == clamped) return;
+            this.RaiseAndSetIfChanged(ref _textRetentionHours, clamped);
+            _config.TextRetentionHours = clamped;
+            _config.Save();
+        }
+    }
+
+    private decimal _imageRetentionHours;
+
+    public decimal ImageRetentionHours
+    {
+        get => _imageRetentionHours;
+        set
+        {
+            var clamped = Math.Max(0, (int)value);
+            if (_imageRetentionHours == clamped) return;
+            this.RaiseAndSetIfChanged(ref _imageRetentionHours, clamped);
+            _config.ImageRetentionHours = clamped;
+            _config.Save();
+        }
+    }
+
+    private decimal _fileRetentionHours;
+
+    public decimal FileRetentionHours
+    {
+        get => _fileRetentionHours;
+        set
+        {
+            var clamped = Math.Max(0, (int)value);
+            if (_fileRetentionHours == clamped) return;
+            this.RaiseAndSetIfChanged(ref _fileRetentionHours, clamped);
+            _config.FileRetentionHours = clamped;
+            _config.Save();
+        }
+    }
+
+    private string _ignoreApps = string.Empty;
+
+    public string IgnoreApps
+    {
+        get => _ignoreApps;
+        set
+        {
+            value ??= string.Empty;
+            if (_ignoreApps == value) return;
+            this.RaiseAndSetIfChanged(ref _ignoreApps, value);
+            _config.IgnoreApps = _ignoreApps;
+            _config.Save();
+        }
+    }
+
+    public string AppVersionDisplay => $"Versión {AppVersion.CurrentString}";
+
     private bool _isRecordingHotkey;
+
     public bool IsRecordingHotkey
     {
         get => _isRecordingHotkey;
@@ -198,10 +352,11 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     private bool _suppressCopyOnSelect;
 
     private ClipboardItem? _selectedItem;
+
     public ClipboardItem? SelectedItem
     {
         get => _selectedItem;
-        set 
+        set
         {
             this.RaiseAndSetIfChanged(ref _selectedItem, value);
             if (value != null && !_suppressCopyOnSelect)
@@ -211,24 +366,38 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
         }
     }
 
-    public MainWindowViewModel(IClipboardMonitorService clipboardService, IClipboardRepository repository, IPasteService pasteService, AppConfigService config)
+    public MainWindowViewModel(IClipboardMonitorService clipboardService, IClipboardRepository repository,
+        IPasteService pasteService, AppConfigService config)
     {
         _clipboardService = clipboardService;
         _repository = repository;
         _pasteService = pasteService;
         _config = config;
         _isMcpEnabled = config.McpEnabled;
+        _isPaused = config.IsPaused;
+        _launchAtLogin = config.LaunchAtLogin;
+        _maxItems = config.MaxItems;
+        _textRetentionHours = config.TextRetentionHours;
+        _imageRetentionHours = config.ImageRetentionHours;
+        _fileRetentionHours = config.FileRetentionHours;
+        _ignoreApps = config.IgnoreApps;
 
-        // Filtro de búsqueda: se recalcula al escribir (con debounce de 250 ms).
-        var filterPredicate = this.WhenAnyValue(x => x.SearchText)
+        SetFilterAllCommand = ReactiveCommand.Create(() => TypeFilter = 0);
+        SetFilterTextCommand = ReactiveCommand.Create(() => TypeFilter = 1);
+        SetFilterImagesCommand = ReactiveCommand.Create(() => TypeFilter = 2);
+        SetFilterFilesCommand = ReactiveCommand.Create(() => TypeFilter = 3);
+
+        // Filtro de búsqueda + tipo: se recalcula al escribir (debounce 250 ms) o cambiar tipo.
+        var filterPredicate = this.WhenAnyValue(x => x.SearchText, x => x.TypeFilter)
             .Throttle(TimeSpan.FromMilliseconds(250), RxApp.MainThreadScheduler)
-            .Select(BuildFilter)
-            .StartWith(BuildFilter(string.Empty));
+            .Select(t => BuildFilter(t.Item1, t.Item2))
+            .StartWith(BuildFilter(string.Empty, 0));
 
         _filterSubscription = _historyList.Connect()
             .AutoRefresh(x => x.CreatedAt)
             .AutoRefresh(x => x.EncryptedTag)
             .AutoRefresh(x => x.IsEncrypted)
+            .AutoRefresh(x => x.IsPinned)
             .Sort(HistoryComparer)
             .Filter(filterPredicate)
             .ObserveOn(RxApp.MainThreadScheduler)
@@ -249,6 +418,8 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
         CloseSettingsCommand = ReactiveCommand.Create(CloseSettings);
         StartRecordingCommand = ReactiveCommand.Create(() => IsRecordingHotkey = true);
         RestoreDefaultHotkeyCommand = ReactiveCommand.Create(RestoreDefaultHotkey);
+        TogglePauseCommand = ReactiveCommand.Create(() => IsPaused = !IsPaused);
+        TogglePinCommand = ReactiveCommand.CreateFromTask<ClipboardItem>(TogglePinAsync);
 
         OpenAccessibilitySettingsCommand = ReactiveCommand.Create(AccessibilityPermissionService.OpenSettings);
         VerifyPermissionCommand = ReactiveCommand.CreateFromTask(VerifyPermissionAsync);
@@ -270,14 +441,14 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
         ClearHistoryCommand = ReactiveCommand.CreateFromTask(async () =>
         {
             await _repository.ClearAllAsync();
-            var encrypted = _historyList.Items.Where(x => x.IsEncrypted).ToList();
-            foreach (var item in _historyList.Items.Where(x => !x.IsEncrypted).ToList())
+            var kept = _historyList.Items.Where(x => x.IsEncrypted || x.IsPinned).ToList();
+            foreach (var item in _historyList.Items.Where(x => !x.IsEncrypted && !x.IsPinned).ToList())
                 item.DisposeImage();
 
             _historyList.Edit(inner =>
             {
                 inner.Clear();
-                inner.AddRange(encrypted);
+                inner.AddRange(kept);
             });
         });
 
@@ -290,6 +461,9 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
                 {
                     try
                     {
+                        if (IsPaused) return;
+                        var frontApp = FrontmostAppService.TryGetFrontmostAppName();
+                        if (_config.IsAppIgnored(frontApp)) return;
                         await ProcessCaptureAsync(capture);
                     }
                     catch
@@ -325,7 +499,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     {
         try
         {
-            var items = await _repository.GetRecentItemsAsync(IClipboardRepository.MaxItems);
+            var items = await _repository.GetRecentItemsAsync(_config.MaxItems);
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 _historyList.Edit(inner =>
@@ -399,24 +573,27 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
         {
             ClipboardItemType.Texto =>
                 _historyList.Items.FirstOrDefault(x => x.Type == ClipboardItemType.Texto &&
-                                                       string.Equals(x.Content, newItem.Content, StringComparison.OrdinalIgnoreCase)),
+                                                       string.Equals(x.Content, newItem.Content,
+                                                           StringComparison.OrdinalIgnoreCase)),
             ClipboardItemType.Imagen =>
                 !string.IsNullOrEmpty(newItem.ImageHash)
-                    ? _historyList.Items.FirstOrDefault(x => x.Type == ClipboardItemType.Imagen && x.ImageHash == newItem.ImageHash)
+                    ? _historyList.Items.FirstOrDefault(x =>
+                        x.Type == ClipboardItemType.Imagen && x.ImageHash == newItem.ImageHash)
                     : null,
             ClipboardItemType.Archivo =>
                 !string.IsNullOrEmpty(newItem.FilePaths)
-                    ? _historyList.Items.FirstOrDefault(x => x.Type == ClipboardItemType.Archivo && x.FilePaths == newItem.FilePaths)
+                    ? _historyList.Items.FirstOrDefault(x =>
+                        x.Type == ClipboardItemType.Archivo && x.FilePaths == newItem.FilePaths)
                     : null,
             _ => null
         };
 
     private void TrimHistory()
     {
-        if (_historyList.Count <= IClipboardRepository.MaxItems) return;
+        if (_historyList.Count <= _config.MaxItems) return;
 
         var oldest = _historyList.Items
-            .Where(x => !x.IsEncrypted)
+            .Where(x => !x.IsEncrypted && !x.IsPinned)
             .OrderBy(x => x.CreatedAt)
             .FirstOrDefault();
         if (oldest != null)
@@ -432,13 +609,12 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     private async Task PurgeExpiredLocalAndDbAsync()
     {
         var now = DateTime.Now;
-        var textCutoff = now.AddHours(-48);
-        var fileCutoff = now.AddHours(-1);
+        var textHours = _config.TextRetentionHours;
+        var imageHours = _config.ImageRetentionHours;
+        var fileHours = _config.FileRetentionHours;
 
         var expired = _historyList.Items
-            .Where(x => !x.IsEncrypted &&
-                        ((x.Type == ClipboardItemType.Texto && x.CreatedAt < textCutoff) ||
-                         (x.Type != ClipboardItemType.Texto && x.CreatedAt < fileCutoff)))
+            .Where(x => !x.IsEncrypted && !x.IsPinned && IsExpired(x, now, textHours, imageHours, fileHours))
             .ToList();
 
         foreach (var item in expired)
@@ -447,6 +623,24 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
         }
 
         await _repository.PurgeExpiredAsync();
+    }
+
+    private static bool IsExpired(ClipboardItem item, DateTime now, int textHours, int imageHours, int fileHours)
+    {
+        return item.Type switch
+        {
+            ClipboardItemType.Texto => textHours > 0 && item.CreatedAt < now.AddHours(-textHours),
+            ClipboardItemType.Imagen => imageHours > 0 && item.CreatedAt < now.AddHours(-imageHours),
+            ClipboardItemType.Archivo => fileHours > 0 && item.CreatedAt < now.AddHours(-fileHours),
+            _ => false
+        };
+    }
+
+    private async Task TogglePinAsync(ClipboardItem item)
+    {
+        if (item is null) return;
+        item.IsPinned = !item.IsPinned;
+        await _repository.SetPinnedAsync(item.Id, item.IsPinned);
     }
 
     private void OnItemSelected(ClipboardItem item)
@@ -462,7 +656,8 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     {
         if (item is null) return;
 
-        var existing = _historyList.Items.FirstOrDefault(x => x.Id == item.Id) ?? (_historyList.Items.Contains(item) ? item : null);
+        var existing = _historyList.Items.FirstOrDefault(x => x.Id == item.Id) ??
+                       (_historyList.Items.Contains(item) ? item : null);
         if (existing is null) return;
 
         existing.CreatedAt = DateTime.Now;
@@ -490,6 +685,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
                     {
                         await _clipboardService.SetTextAsync(item.Content);
                     }
+
                     break;
 
                 case ClipboardItemType.Imagen:
@@ -497,6 +693,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
                     {
                         await _clipboardService.SetImageAsync(item.ImageBytes);
                     }
+
                     break;
 
                 case ClipboardItemType.Archivo:
@@ -504,6 +701,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
                     {
                         await _clipboardService.SetFilesAsync(item.FileList);
                     }
+
                     break;
             }
         }
@@ -602,6 +800,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
 
     // Modal de bienvenida: visible el primer arranque si no se ha concedido el permiso.
     private bool _isWelcomeOpen;
+
     public bool IsWelcomeOpen
     {
         get => _isWelcomeOpen;
@@ -667,6 +866,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
             {
                 FullPreviewImageSource = null;
             }
+
             FullPreviewText = null;
         }
         else if (item.IsText)
@@ -805,32 +1005,37 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
         }
     }
 
-    // Construye el predicado de filtro a partir del texto de búsqueda.
-    private static Func<ClipboardItem, bool> BuildFilter(string? searchText)
+    // Construye el predicado de filtro a partir del texto de búsqueda y el tipo.
+    private static Func<ClipboardItem, bool> BuildFilter(string? searchText, int typeFilter)
     {
-        if (string.IsNullOrWhiteSpace(searchText))
+        var term = searchText?.Trim() ?? string.Empty;
+        var hasTerm = !string.IsNullOrWhiteSpace(term);
+
+        return item =>
         {
-            return _ => true;
-        }
+            if (typeFilter == 1 && item.Type != ClipboardItemType.Texto) return false;
+            if (typeFilter == 2 && item.Type != ClipboardItemType.Imagen) return false;
+            if (typeFilter == 3 && item.Type != ClipboardItemType.Archivo) return false;
 
-        var term = searchText.Trim();
+            if (!hasTerm) return true;
 
-        return item => item.Type switch
-        {
-            ClipboardItemType.Texto when item.IsEncrypted =>
-                !string.IsNullOrEmpty(item.EncryptedTag) &&
-                item.EncryptedTag!.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0,
+            return item.Type switch
+            {
+                ClipboardItemType.Texto when item.IsEncrypted =>
+                    !string.IsNullOrEmpty(item.EncryptedTag) &&
+                    item.EncryptedTag!.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0,
 
-            ClipboardItemType.Texto =>
-                !string.IsNullOrEmpty(item.Content) &&
-                item.Content.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0,
+                ClipboardItemType.Texto =>
+                    !string.IsNullOrEmpty(item.Content) &&
+                    item.Content.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0,
 
-            ClipboardItemType.Archivo =>
-                !string.IsNullOrEmpty(item.FilePaths) &&
-                item.FilePaths.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0,
+                ClipboardItemType.Archivo =>
+                    !string.IsNullOrEmpty(item.FilePaths) &&
+                    item.FilePaths.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0,
 
-            // Las imágenes no tienen texto que buscar: se ocultan al filtrar.
-            _ => false
+                ClipboardItemType.Imagen => false,
+                _ => false
+            };
         };
     }
 

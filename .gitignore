@@ -4,4 +4,13 @@ obj/
 riderModule.iml
 /_ReSharper.Caches/
 *.dmg
+*.sha256
 InstallerBuild/
+.DS_Store
+**/.DS_Store
+.idea/
+.cursor/mcp.json
+.opencode/node_modules/
+*.user
+*.suo
+.vs/

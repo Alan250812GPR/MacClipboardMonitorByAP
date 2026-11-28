@@ -41,6 +41,7 @@ Add captures under `docs/screenshots/` (see that folder’s README). Recommended
 - Search + type filters (All / Text / Images / Files)
 - Optional encryption with tags; encrypted/pinned survive “Clear history”
 - Optional **MCP** server for Cursor / Claude (`docs/mcp.md`) — off by default
+- **Ask AI** bridge: prompt → Cursor SDK or OpenCode → code copied to history (`docs/agents-bridge.md`)
 
 ---
 
@@ -104,6 +105,10 @@ Default retention: text **7 days**, images/files **72 hours**, limit **300**. En
 ## MCP (AI bridge)
 
 See [docs/mcp.md](docs/mcp.md). Enable in Settings, then point Cursor/Claude at `MacClipboardMcp`.
+
+## Ask AI (app → agent → clipboard)
+
+See [docs/agents-bridge.md](docs/agents-bridge.md). Menu bar **✦** or tray **Ask AI…**. Requires Node + `@cursor/sdk` sidecar and/or OpenCode CLI.
 
 ---
 

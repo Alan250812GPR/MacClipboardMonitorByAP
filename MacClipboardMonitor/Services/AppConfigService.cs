@@ -51,6 +51,20 @@ public class AppConfigService
     public string IgnoreApps { get; set; } =
         "1Password|1Password 7|1Password 8|Bitwarden|KeePassXC|Keychain Access|Authy Desktop";
 
+    // Ask AI bridge
+    public string AgentProvider { get; set; } = "Cursor"; // Cursor | OpenCode
+    public string AgentWorkingDirectory { get; set; } = string.Empty;
+    // Prefer env CURSOR_API_KEY; this is an optional local override (machine-trusted).
+    public string CursorApiKey { get; set; } = string.Empty;
+    public string OpenCodeExecutable { get; set; } = "opencode";
+    public string NodeExecutable { get; set; } = "node";
+    public string CursorSidecarPath { get; set; } = string.Empty;
+
+    public AgentProvider ResolveAgentProvider() =>
+        string.Equals(AgentProvider, "OpenCode", StringComparison.OrdinalIgnoreCase)
+            ? Services.AgentProvider.OpenCode
+            : Services.AgentProvider.Cursor;
+
     public static AppConfigService Load()
     {
         try
@@ -99,6 +113,12 @@ public class AppConfigService
         if (FileRetentionHours < 0) FileRetentionHours = 0;
         if (string.IsNullOrWhiteSpace(IgnoreApps))
             IgnoreApps = "1Password|1Password 7|1Password 8|Bitwarden|KeePassXC|Keychain Access|Authy Desktop";
+        if (string.IsNullOrWhiteSpace(AgentProvider))
+            AgentProvider = "Cursor";
+        if (string.IsNullOrWhiteSpace(OpenCodeExecutable))
+            OpenCodeExecutable = "opencode";
+        if (string.IsNullOrWhiteSpace(NodeExecutable))
+            NodeExecutable = "node";
     }
 
     public bool IsAppIgnored(string? appName)

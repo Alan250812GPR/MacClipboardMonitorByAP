@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Reactive.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
@@ -23,11 +24,13 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     private readonly IClipboardMonitorService _clipboardService;
     private readonly IClipboardRepository _repository;
     private readonly IPasteService _pasteService;
+    private readonly AgentBridgeFacade _agentBridge;
     private readonly IDisposable _clipboardSubscription;
     private readonly IDisposable _purgeSubscription;
     private readonly IDisposable? _filterSubscription;
     private readonly SourceList<ClipboardItem> _historyList = new SourceList<ClipboardItem>();
     private readonly Task _historyLoaded;
+    private CancellationTokenSource? _askAiCts;
     private bool _disposed;
 
     public ICommand ClearHistoryCommand { get; }
@@ -39,6 +42,12 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     public ICommand CloseFullPreviewCommand { get; }
     public ICommand OpenSettingsCommand { get; }
     public ICommand CloseSettingsCommand { get; }
+    public ICommand OpenAskAiCommand { get; }
+    public ICommand CloseAskAiCommand { get; }
+    public ICommand RunAskAiCommand { get; }
+    public ICommand CancelAskAiCommand { get; }
+    public ICommand SelectCursorProviderCommand { get; }
+    public ICommand SelectOpenCodeProviderCommand { get; }
     public ICommand StartRecordingCommand { get; }
     public ICommand RestoreDefaultHotkeyCommand { get; }
     public ICommand RequestEncryptCommand { get; }
@@ -330,6 +339,118 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
 
     public string AppVersionDisplay => $"Versión {AppVersion.CurrentString}";
 
+    // Ask AI overlay
+    private bool _isAskAiOpen;
+    public bool IsAskAiOpen
+    {
+        get => _isAskAiOpen;
+        set => this.RaiseAndSetIfChanged(ref _isAskAiOpen, value);
+    }
+
+    private string _askAiPrompt = string.Empty;
+    public string AskAiPrompt
+    {
+        get => _askAiPrompt;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _askAiPrompt, value ?? string.Empty);
+            this.RaisePropertyChanged(nameof(CanRunAskAi));
+        }
+    }
+
+    private string _askAiProviderName = "Cursor";
+    public string AskAiProviderName
+    {
+        get => _askAiProviderName;
+        set
+        {
+            var normalized = string.Equals(value, "OpenCode", StringComparison.OrdinalIgnoreCase)
+                ? "OpenCode"
+                : "Cursor";
+            if (_askAiProviderName == normalized) return;
+            this.RaiseAndSetIfChanged(ref _askAiProviderName, normalized);
+            _config.AgentProvider = normalized;
+            _config.Save();
+            this.RaisePropertyChanged(nameof(IsAskAiCursor));
+            this.RaisePropertyChanged(nameof(IsAskAiOpenCode));
+        }
+    }
+
+    public bool IsAskAiCursor
+    {
+        get => AskAiProviderName == "Cursor";
+        set { if (value) AskAiProviderName = "Cursor"; }
+    }
+
+    public bool IsAskAiOpenCode
+    {
+        get => AskAiProviderName == "OpenCode";
+        set { if (value) AskAiProviderName = "OpenCode"; }
+    }
+
+    private string _askAiCwd = string.Empty;
+    public string AskAiCwd
+    {
+        get => _askAiCwd;
+        set
+        {
+            value ??= string.Empty;
+            if (_askAiCwd == value) return;
+            this.RaiseAndSetIfChanged(ref _askAiCwd, value);
+            _config.AgentWorkingDirectory = value;
+            _config.Save();
+        }
+    }
+
+    private string _askAiStatus = "Escribe un prompt y pulsa Enviar. El resultado se copia al historial.";
+    public string AskAiStatus
+    {
+        get => _askAiStatus;
+        set => this.RaiseAndSetIfChanged(ref _askAiStatus, value ?? string.Empty);
+    }
+
+    private bool _isAskAiRunning;
+    public bool IsAskAiRunning
+    {
+        get => _isAskAiRunning;
+        private set
+        {
+            if (_isAskAiRunning == value) return;
+            this.RaiseAndSetIfChanged(ref _isAskAiRunning, value);
+            this.RaisePropertyChanged(nameof(CanRunAskAi));
+        }
+    }
+
+    public bool CanRunAskAi => !IsAskAiRunning && !string.IsNullOrWhiteSpace(AskAiPrompt);
+
+    private string _cursorApiKey = string.Empty;
+    public string CursorApiKey
+    {
+        get => _cursorApiKey;
+        set
+        {
+            value ??= string.Empty;
+            if (_cursorApiKey == value) return;
+            this.RaiseAndSetIfChanged(ref _cursorApiKey, value);
+            _config.CursorApiKey = value;
+            _config.Save();
+        }
+    }
+
+    private string _openCodeExecutable = "opencode";
+    public string OpenCodeExecutable
+    {
+        get => _openCodeExecutable;
+        set
+        {
+            value = string.IsNullOrWhiteSpace(value) ? "opencode" : value.Trim();
+            if (_openCodeExecutable == value) return;
+            this.RaiseAndSetIfChanged(ref _openCodeExecutable, value);
+            _config.OpenCodeExecutable = value;
+            _config.Save();
+        }
+    }
+
     private bool _isRecordingHotkey;
 
     public bool IsRecordingHotkey
@@ -373,6 +494,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
         _repository = repository;
         _pasteService = pasteService;
         _config = config;
+        _agentBridge = new AgentBridgeFacade(config);
         _isMcpEnabled = config.McpEnabled;
         _isPaused = config.IsPaused;
         _launchAtLogin = config.LaunchAtLogin;
@@ -381,6 +503,10 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
         _imageRetentionHours = config.ImageRetentionHours;
         _fileRetentionHours = config.FileRetentionHours;
         _ignoreApps = config.IgnoreApps;
+        _askAiProviderName = config.ResolveAgentProvider() == AgentProvider.OpenCode ? "OpenCode" : "Cursor";
+        _askAiCwd = config.AgentWorkingDirectory ?? string.Empty;
+        _cursorApiKey = config.CursorApiKey ?? string.Empty;
+        _openCodeExecutable = string.IsNullOrWhiteSpace(config.OpenCodeExecutable) ? "opencode" : config.OpenCodeExecutable;
 
         SetFilterAllCommand = ReactiveCommand.Create(() => TypeFilter = 0);
         SetFilterTextCommand = ReactiveCommand.Create(() => TypeFilter = 1);
@@ -416,6 +542,12 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
 
         OpenSettingsCommand = ReactiveCommand.Create(() => IsSettingsOpen = true);
         CloseSettingsCommand = ReactiveCommand.Create(CloseSettings);
+        OpenAskAiCommand = ReactiveCommand.Create(OpenAskAi);
+        CloseAskAiCommand = ReactiveCommand.Create(CloseAskAi);
+        RunAskAiCommand = ReactiveCommand.CreateFromTask(RunAskAiAsync);
+        CancelAskAiCommand = ReactiveCommand.Create(CancelAskAi);
+        SelectCursorProviderCommand = ReactiveCommand.Create(() => AskAiProviderName = "Cursor");
+        SelectOpenCodeProviderCommand = ReactiveCommand.Create(() => AskAiProviderName = "OpenCode");
         StartRecordingCommand = ReactiveCommand.Create(() => IsRecordingHotkey = true);
         RestoreDefaultHotkeyCommand = ReactiveCommand.Create(RestoreDefaultHotkey);
         TogglePauseCommand = ReactiveCommand.Create(() => IsPaused = !IsPaused);
@@ -902,6 +1034,85 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
         IsRecordingHotkey = false;
     }
 
+    private void OpenAskAi()
+    {
+        IsSettingsOpen = false;
+        IsAskAiOpen = true;
+        if (string.IsNullOrWhiteSpace(AskAiStatus) || AskAiStatus.StartsWith("Copiado", StringComparison.Ordinal) ||
+            AskAiStatus.StartsWith("Error", StringComparison.Ordinal))
+        {
+            AskAiStatus = "Escribe un prompt y pulsa Enviar. El resultado se copia al historial.";
+        }
+    }
+
+    public void CloseAskAi()
+    {
+        if (IsAskAiRunning)
+            CancelAskAi();
+        IsAskAiOpen = false;
+    }
+
+    private void CancelAskAi()
+    {
+        try { _askAiCts?.Cancel(); } catch { /* ignore */ }
+        AskAiStatus = "Cancelando…";
+    }
+
+    private async Task RunAskAiAsync()
+    {
+        if (IsAskAiRunning) return;
+        if (string.IsNullOrWhiteSpace(AskAiPrompt))
+        {
+            AskAiStatus = "Escribe un prompt primero.";
+            return;
+        }
+
+        _askAiCts?.Dispose();
+        _askAiCts = new CancellationTokenSource();
+        IsAskAiRunning = true;
+        AskAiStatus = AskAiProviderName == "OpenCode"
+            ? "Ejecutando OpenCode…"
+            : "Ejecutando Cursor…";
+
+        try
+        {
+            var result = await _agentBridge.RunAsync(new AgentBridgeRequest
+            {
+                Provider = AskAiProviderName == "OpenCode" ? AgentProvider.OpenCode : AgentProvider.Cursor,
+                Prompt = AskAiPrompt,
+                WorkingDirectory = string.IsNullOrWhiteSpace(AskAiCwd) ? null : AskAiCwd
+            }, _askAiCts.Token).ConfigureAwait(true);
+
+            if (!result.Success)
+            {
+                AskAiStatus = "Error: " + (result.ErrorMessage ?? "falló el agente");
+                return;
+            }
+
+            var text = result.OutputText?.Trim() ?? string.Empty;
+            if (string.IsNullOrEmpty(text))
+            {
+                AskAiStatus = "Error: el agente no devolvió texto.";
+                return;
+            }
+
+            await _clipboardService.SetTextAsync(text);
+            AskAiStatus = "Copiado al portapapeles e historial.";
+        }
+        catch (OperationCanceledException)
+        {
+            AskAiStatus = "Cancelado.";
+        }
+        catch (Exception ex)
+        {
+            AskAiStatus = "Error: " + ex.Message;
+        }
+        finally
+        {
+            IsAskAiRunning = false;
+        }
+    }
+
     // Restaura el atajo por defecto (Ctrl+Cmd+V).
     private void RestoreDefaultHotkey()
     {
@@ -1043,6 +1254,10 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+
+        try { _askAiCts?.Cancel(); } catch { }
+        _askAiCts?.Dispose();
+        _askAiCts = null;
 
         _clipboardSubscription?.Dispose();
         _purgeSubscription?.Dispose();

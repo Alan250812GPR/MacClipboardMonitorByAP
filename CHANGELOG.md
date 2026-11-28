@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1
+
+### Ask AI
+- Thin bridge: prompt → **Cursor** (`@cursor/sdk` sidecar) or **OpenCode** (`opencode run`) → result copied to clipboard/history
+- Overlay ✦ + tray item; cancelable runs; code fence extraction
+- Docs: `docs/agents-bridge.md`
+
 ## 1.1.0
 
 ### Daily driver

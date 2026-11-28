@@ -110,6 +110,19 @@ public partial class App : Application
                 _pauseMenuItem.Header = viewModel.IsPaused ? "Reanudar captura" : "Pausar captura";
         };
 
+        var askAiItem = new NativeMenuItem { Header = "Ask AI…" };
+        askAiItem.Click += (_, _) =>
+        {
+            if (!window.IsVisible)
+            {
+                window.PositionNearCursor();
+                window.Show();
+                window.Activate();
+            }
+            if (viewModel.OpenAskAiCommand.CanExecute(null))
+                viewModel.OpenAskAiCommand.Execute(null);
+        };
+
         var settingsItem = new NativeMenuItem { Header = "Ajustes…" };
         settingsItem.Click += (_, _) =>
         {
@@ -137,6 +150,7 @@ public partial class App : Application
         var menu = new NativeMenu();
         menu.Items.Add(toggleItem);
         menu.Items.Add(_pauseMenuItem);
+        menu.Items.Add(askAiItem);
         menu.Items.Add(settingsItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(clearItem);

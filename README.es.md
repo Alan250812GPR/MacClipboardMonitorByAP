@@ -72,6 +72,7 @@
 - **Tray** — Mostrar/Ocultar, Pausar, Ajustes, Borrar, Salir.
 - **Inicio al login** — toggle en Ajustes (LaunchAgent, sin KeepAlive).
 - **MCP** — opt-in; ver [docs/mcp.md](docs/mcp.md).
+- **Ask AI** — ✦ prompt → Cursor u OpenCode → código al historial; [docs/agents-bridge.md](docs/agents-bridge.md).
 - **Instalación unsigned** — [docs/gatekeeper.md](docs/gatekeeper.md).
 
 ---

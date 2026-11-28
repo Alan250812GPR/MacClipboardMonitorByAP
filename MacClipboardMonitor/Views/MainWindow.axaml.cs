@@ -274,6 +274,10 @@ public partial class MainWindow : Window
                 {
                     vm.CloseImagePreview();
                 }
+                else if (vm.IsAskAiOpen)
+                {
+                    vm.CloseAskAi();
+                }
                 else if (vm.IsSettingsOpen)
                 {
                     vm.CloseSettings();

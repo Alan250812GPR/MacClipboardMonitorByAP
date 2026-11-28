@@ -11,6 +11,8 @@ InstallerBuild/
 .idea/
 .cursor/mcp.json
 .opencode/node_modules/
+tools/**/node_modules/
+tools/**/package-lock.json
 *.user
 *.suo
 .vs/

@@ -88,6 +88,7 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2" IsHitTestVisible="False">
@@ -99,8 +100,19 @@
                                FontSize="12"
                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
                 </StackPanel>
+
+                <Button Grid.Column="1"
+                        Classes="icon-button"
+                        Command="{Binding OpenAskAiCommand}"
+                        Width="34"
+                        Height="34"
+                        CornerRadius="17"
+                        Margin="0,0,6,0"
+                        ToolTip.Tip="Ask AI (Cursor / OpenCode)">
+                    <TextBlock Text="✦" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Button>
                 
-                <Button Grid.Column="1" 
+                <Button Grid.Column="2" 
                         Classes="icon-button"
                         Command="{Binding TogglePauseCommand}"
                         Width="34"
@@ -111,7 +123,7 @@
                     <TextBlock Text="⏸" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Button>
 
-                <Button Grid.Column="2" 
+                <Button Grid.Column="3" 
                         Classes="icon-button"
                         Command="{Binding OpenSettingsCommand}"
                         Width="34"
@@ -122,7 +134,7 @@
                     <TextBlock Text="⚙️" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Button>
 
-                <Button Grid.Column="3" 
+                <Button Grid.Column="4" 
                         Classes="icon-button"
                         Command="{Binding ClearHistoryCommand}"
                         Width="34"
@@ -133,7 +145,7 @@
                     <TextBlock Text="🗑️" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Button>
 
-                <Button Grid.Column="4" 
+                <Button Grid.Column="5" 
                         Classes="icon-button"
                         Click="OnHideClick"
                         Width="34"
@@ -712,10 +724,106 @@
                                    TextWrapping="Wrap"
                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
                                    Text="Opt-in: permite que un cliente MCP local envíe texto al portapapeles. Sin autenticación extra." />
+
+                        <TextBlock Text="Ask AI — Cursor API key (opcional si usas CURSOR_API_KEY)"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                        <TextBox Text="{Binding CursorApiKey}"
+                                 PasswordChar="•"
+                                 FontSize="12" />
+                        <TextBlock Text="Ruta OpenCode"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                        <TextBox Text="{Binding OpenCodeExecutable}"
+                                 FontSize="12"
+                                 Watermark="opencode" />
                         <TextBlock FontSize="10.5"
                                    TextWrapping="Wrap"
                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
-                                   Text="Enter pega y oculta · Shift+Enter solo copia · 📌 fija sin caducar · datos en ~/Library/Application Support/MacClipboardMonitor/" />
+                                   Text="✦ Ask AI: prompt → Cursor o OpenCode → código al historial. Ver docs/agents-bridge.md" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- Ask AI (puente fino Cursor / OpenCode) -->
+            <Border Grid.Row="0"
+                    Grid.RowSpan="4"
+                    CornerRadius="12"
+                    Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                    IsVisible="{Binding IsAskAiOpen}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16" Spacing="10">
+                        <Grid>
+                            <TextBlock Text="Ask AI"
+                                       FontSize="16"
+                                       FontWeight="Bold"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+                            <Button Classes="icon-button"
+                                    Width="30"
+                                    Height="30"
+                                    CornerRadius="15"
+                                    HorizontalAlignment="Right"
+                                    Command="{Binding CloseAskAiCommand}"
+                                    ToolTip.Tip="Cerrar">
+                                <TextBlock Text="✕" FontSize="13" FontWeight="Bold"
+                                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                        </Grid>
+
+                        <TextBlock Text="Proveedor"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="Cursor"
+                                    Command="{Binding SelectCursorProviderCommand}"
+                                    IsEnabled="{Binding !IsAskAiRunning}"
+                                    CornerRadius="6"
+                                    Padding="10,6" />
+                            <Button Content="OpenCode"
+                                    Command="{Binding SelectOpenCodeProviderCommand}"
+                                    IsEnabled="{Binding !IsAskAiRunning}"
+                                    CornerRadius="6"
+                                    Padding="10,6" />
+                        </StackPanel>
+
+                        <TextBlock Text="Carpeta del proyecto (cwd)"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                        <TextBox Text="{Binding AskAiCwd}"
+                                 Watermark="Vacío = home / cwd actual"
+                                 FontSize="12"
+                                 IsEnabled="{Binding !IsAskAiRunning}" />
+
+                        <TextBlock Text="Prompt"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                        <TextBox Text="{Binding AskAiPrompt}"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 MinHeight="120"
+                                 FontSize="13"
+                                 IsEnabled="{Binding !IsAskAiRunning}"
+                                 Watermark="Ej: Escribe una función Swift que…" />
+
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="Enviar"
+                                    Command="{Binding RunAskAiCommand}"
+                                    IsEnabled="{Binding CanRunAskAi}"
+                                    CornerRadius="8"
+                                    Padding="14,8" />
+                            <Button Content="Cancelar"
+                                    Command="{Binding CancelAskAiCommand}"
+                                    IsVisible="{Binding IsAskAiRunning}"
+                                    CornerRadius="8"
+                                    Padding="14,8" />
+                        </StackPanel>
+
+                        <TextBlock Text="{Binding AskAiStatus}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
                     </StackPanel>
                 </ScrollViewer>
             </Border>

@@ -47,7 +47,11 @@ MacClipboardMonitor/
 │   ├── CodeDetectionService.cs         # Detección heurística de lenguaje (JSON/SQL/...)
 │   ├── AppConfigService.cs             # Config JSON en ~/ (hotkey configurable)
 │   ├── EncryptionService.cs            # AES-256-CBC para entradas encriptadas
-│   └── AutoStartManager.cs             # LaunchAgent para iniciar al login
+│   ├── AutoStartManager.cs             # LaunchAgent para iniciar al login
+│   ├── AgentBridgeFacade.cs            # Ask AI: Cursor + OpenCode
+│   ├── CursorAgentBridge.cs            # Sidecar Node @cursor/sdk
+│   ├── OpenCodeAgentBridge.cs          # opencode run --format json
+│   └── AgentCodeExtractor.cs           # Extrae fences markdown
 ├── Data/
 │   └── AppDbContext.cs                 # DbContext + EnsureCreated + columnas (sin migraciones)
 ├── Assets/
@@ -98,6 +102,9 @@ Migración automática desde `~/MacClipboardMonitor.*` y `~/.MacClipboardMonitor
 Las entradas encriptadas (`IsEncrypted`) y fijadas (`IsPinned`) **nunca caducan**
 ni se recortan por límite; «Borrar historial» las conserva. MCP es **opt-in**
 (`McpEnabled` default `false`). Enter = pegar+ocultar; Shift+Enter = solo copiar.
+
+Ask AI (overlay ✦): one-shot vía `AgentBridgeFacade` → `SetTextAsync` → historial.
+Sidecar: `tools/cursor-agent-bridge/`. Docs: `docs/agents-bridge.md`. Sin segunda Window.
 
 ## Responsabilidades de cada archivo (clave)
 

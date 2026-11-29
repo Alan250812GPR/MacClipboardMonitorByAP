@@ -240,11 +240,14 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
             _config.IsPaused = value;
             _config.Save();
             this.RaisePropertyChanged(nameof(PauseButtonText));
+            this.RaisePropertyChanged(nameof(PauseButtonGlyph));
             this.RaisePropertyChanged(nameof(StatusSubtitle));
         }
     }
 
     public string PauseButtonText => IsPaused ? "Reanudar captura" : "Pausar captura";
+    // ▶ = reanudar cuando está pausado; ⏸ = pausar cuando está capturando.
+    public string PauseButtonGlyph => IsPaused ? "▶" : "⏸";
     public string StatusSubtitle => IsPaused ? "Captura pausada" : "Historial de copiado";
 
     private bool _launchAtLogin;
@@ -338,6 +341,25 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     public string AppVersionDisplay => $"Versión {AppVersion.CurrentString}";
+
+    // Ask AI: opt-in. Si está off, se ocultan botón ✦ y menú tray.
+    private bool _isAskAiEnabled;
+    public bool IsAskAiEnabled
+    {
+        get => _isAskAiEnabled;
+        set
+        {
+            if (_isAskAiEnabled == value) return;
+            this.RaiseAndSetIfChanged(ref _isAskAiEnabled, value);
+            _config.AskAiEnabled = value;
+            _config.Save();
+            if (!value)
+                CloseAskAi();
+            AskAiEnabledChanged?.Invoke();
+        }
+    }
+
+    public event Action? AskAiEnabledChanged;
 
     // Ask AI overlay
     private bool _isAskAiOpen;
@@ -496,6 +518,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
         _config = config;
         _agentBridge = new AgentBridgeFacade(config);
         _isMcpEnabled = config.McpEnabled;
+        _isAskAiEnabled = config.AskAiEnabled;
         _isPaused = config.IsPaused;
         _launchAtLogin = config.LaunchAtLogin;
         _maxItems = config.MaxItems;
@@ -1036,6 +1059,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
 
     private void OpenAskAi()
     {
+        if (!IsAskAiEnabled) return;
         IsSettingsOpen = false;
         IsAskAiOpen = true;
         if (string.IsNullOrWhiteSpace(AskAiStatus) || AskAiStatus.StartsWith("Copiado", StringComparison.Ordinal) ||
@@ -1060,6 +1084,11 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
 
     private async Task RunAskAiAsync()
     {
+        if (!IsAskAiEnabled)
+        {
+            AskAiStatus = "Ask AI está desactivado. Actívalo en Ajustes.";
+            return;
+        }
         if (IsAskAiRunning) return;
         if (string.IsNullOrWhiteSpace(AskAiPrompt))
         {

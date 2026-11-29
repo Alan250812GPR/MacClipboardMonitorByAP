@@ -2,13 +2,23 @@
 
 MacClipboardMonitor can run a **one-shot** agent and copy the result to the clipboard (and history). This is not a full chat UI.
 
+## Enable / disable
+
+Ask AI is **opt-in** (`AskAiEnabled`, default off).
+
+1. Open **Ajustes** (⚙️).
+2. Turn on **Ask AI (Cursor / OpenCode)**.
+3. The **✦** button and tray item **Ask AI…** appear.
+4. Turn it off again to hide the prompt UI completely (overlay closes if open).
+
 ## Flow
 
-1. Open the app → **✦** (or tray → **Ask AI…**).
-2. Choose **Cursor** or **OpenCode**.
-3. Optional: set project folder (`cwd`).
-4. Enter a prompt → **Enviar**.
-5. When finished, the extracted code/text is written to the system clipboard and captured into history.
+1. Enable Ask AI in Settings (see above).
+2. Open the app → **✦** (or tray → **Ask AI…**).
+3. Choose **Cursor** or **OpenCode**.
+4. Optional: set project folder (`cwd`).
+5. Enter a prompt → **Enviar**.
+6. When finished, the extracted code/text is written to the system clipboard and captured into history.
 
 ## Cursor
 

@@ -19,6 +19,10 @@ public partial class App : Application
     private AppDbContext? _dbContext;
     private MainWindow? _mainWindow;
     private NativeMenuItem? _pauseMenuItem;
+    private NativeMenu? _trayMenu;
+    private NativeMenuItem? _askAiMenuItem;
+    private NativeMenuItem? _settingsMenuItem;
+    private int _askAiInsertIndex = 2;
 
     public override void Initialize()
     {
@@ -59,6 +63,7 @@ public partial class App : Application
 
             // La ventana recarga el hook global cuando cambia el atajo desde Ajustes.
             _viewModel.HotkeyChanged += _mainWindow.ReloadHotkeyConfig;
+            _viewModel.AskAiEnabledChanged += OnAskAiEnabledChanged;
 
             SetupTrayIcon(desktop, _mainWindow, _viewModel);
 
@@ -74,9 +79,11 @@ public partial class App : Application
     {
         try
         {
-            if (_viewModel is not null && _mainWindow is not null)
+            if (_viewModel is not null)
             {
-                _viewModel.HotkeyChanged -= _mainWindow.ReloadHotkeyConfig;
+                _viewModel.AskAiEnabledChanged -= OnAskAiEnabledChanged;
+                if (_mainWindow is not null)
+                    _viewModel.HotkeyChanged -= _mainWindow.ReloadHotkeyConfig;
             }
 
             _viewModel?.Dispose();
@@ -96,6 +103,38 @@ public partial class App : Application
         }
     }
 
+    private void OnAskAiEnabledChanged()
+    {
+        if (_viewModel is null || _trayMenu is null || _askAiMenuItem is null)
+            return;
+        SyncAskAiTrayItem(_viewModel.IsAskAiEnabled);
+    }
+
+    private void SyncAskAiTrayItem(bool enabled)
+    {
+        if (_trayMenu is null || _askAiMenuItem is null) return;
+
+        var contains = false;
+        foreach (var item in _trayMenu.Items)
+        {
+            if (ReferenceEquals(item, _askAiMenuItem))
+            {
+                contains = true;
+                break;
+            }
+        }
+
+        if (enabled && !contains)
+        {
+            var index = Math.Min(_askAiInsertIndex, _trayMenu.Items.Count);
+            _trayMenu.Items.Insert(index, _askAiMenuItem);
+        }
+        else if (!enabled && contains)
+        {
+            _trayMenu.Items.Remove(_askAiMenuItem);
+        }
+    }
+
     private void SetupTrayIcon(IClassicDesktopStyleApplicationLifetime desktop, MainWindow window, MainWindowViewModel viewModel)
     {
         var toggleItem = new NativeMenuItem { Header = "Mostrar / Ocultar" };
@@ -110,9 +149,10 @@ public partial class App : Application
                 _pauseMenuItem.Header = viewModel.IsPaused ? "Reanudar captura" : "Pausar captura";
         };
 
-        var askAiItem = new NativeMenuItem { Header = "Ask AI…" };
-        askAiItem.Click += (_, _) =>
+        _askAiMenuItem = new NativeMenuItem { Header = "Ask AI…" };
+        _askAiMenuItem.Click += (_, _) =>
         {
+            if (!viewModel.IsAskAiEnabled) return;
             if (!window.IsVisible)
             {
                 window.PositionNearCursor();
@@ -123,8 +163,8 @@ public partial class App : Application
                 viewModel.OpenAskAiCommand.Execute(null);
         };
 
-        var settingsItem = new NativeMenuItem { Header = "Ajustes…" };
-        settingsItem.Click += (_, _) =>
+        _settingsMenuItem = new NativeMenuItem { Header = "Ajustes…" };
+        _settingsMenuItem.Click += (_, _) =>
         {
             if (!window.IsVisible)
             {
@@ -147,21 +187,23 @@ public partial class App : Application
         var quitItem = new NativeMenuItem { Header = "Salir" };
         quitItem.Click += (_, _) => desktop.Shutdown();
 
-        var menu = new NativeMenu();
-        menu.Items.Add(toggleItem);
-        menu.Items.Add(_pauseMenuItem);
-        menu.Items.Add(askAiItem);
-        menu.Items.Add(settingsItem);
-        menu.Items.Add(new NativeMenuItemSeparator());
-        menu.Items.Add(clearItem);
-        menu.Items.Add(new NativeMenuItemSeparator());
-        menu.Items.Add(quitItem);
+        _trayMenu = new NativeMenu();
+        _trayMenu.Items.Add(toggleItem);
+        _trayMenu.Items.Add(_pauseMenuItem);
+        _askAiInsertIndex = 2;
+        if (viewModel.IsAskAiEnabled)
+            _trayMenu.Items.Add(_askAiMenuItem);
+        _trayMenu.Items.Add(_settingsMenuItem);
+        _trayMenu.Items.Add(new NativeMenuItemSeparator());
+        _trayMenu.Items.Add(clearItem);
+        _trayMenu.Items.Add(new NativeMenuItemSeparator());
+        _trayMenu.Items.Add(quitItem);
 
         _trayIcon = new TrayIcon
         {
             ToolTipText = "MacClipboardMonitor",
             Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://MacClipboardMonitor/Assets/tray.png"))),
-            Menu = menu,
+            Menu = _trayMenu,
             IsVisible = true
         };
 

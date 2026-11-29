@@ -51,6 +51,9 @@ public class AppConfigService
     public string IgnoreApps { get; set; } =
         "1Password|1Password 7|1Password 8|Bitwarden|KeePassXC|Keychain Access|Authy Desktop";
 
+    // Ask AI bridge (opt-in: oculto hasta activarlo en Ajustes).
+    public bool AskAiEnabled { get; set; } = false;
+
     // Ask AI bridge
     public string AgentProvider { get; set; } = "Cursor"; // Cursor | OpenCode
     public string AgentWorkingDirectory { get; set; } = string.Empty;

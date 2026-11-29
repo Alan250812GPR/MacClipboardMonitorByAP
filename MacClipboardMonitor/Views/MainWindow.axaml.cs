@@ -48,7 +48,7 @@ public partial class MainWindow : Window
         AddHandler(PointerWheelChangedEvent, OnPreviewWheelTunnel, RoutingStrategies.Tunnel);
 
         ReloadHotkeyConfig();
-        PositionNearCursor();
+        CenterOnScreen();
 
         _globalHook = new TaskPoolGlobalHook();
         
@@ -92,8 +92,8 @@ public partial class MainWindow : Window
         Hide();
     }
 
-    // Coloca la ventana cerca del menubar (esquina superior derecha del monitor activo).
-    public void PositionNearCursor()
+    // Centra la ventana en el monitor principal (área de trabajo).
+    public void CenterOnScreen()
     {
         try
         {
@@ -103,10 +103,10 @@ public partial class MainWindow : Window
             var working = screen.WorkingArea;
             var scale = screen.Scaling;
             var widthPx = (int)(Width * scale);
-            var margin = (int)(12 * scale);
+            var heightPx = (int)(Height * scale);
 
-            var x = working.X + working.Width - widthPx - margin;
-            var y = working.Y + margin;
+            var x = working.X + (working.Width - widthPx) / 2;
+            var y = working.Y + (working.Height - heightPx) / 2;
             Position = new Avalonia.PixelPoint(x, y);
             WindowStartupLocation = WindowStartupLocation.Manual;
         }
@@ -115,6 +115,9 @@ public partial class MainWindow : Window
             // Si falla, Avalonia mantiene la ubicación por defecto.
         }
     }
+
+    // Compatibilidad: el tray/atajo siguen llamando este nombre.
+    public void PositionNearCursor() => CenterOnScreen();
 
     // Clic derecho en una tarjeta: vista previa completa (exenta para encriptadas).
     private void OnCardPointerPressed(object? sender, PointerPressedEventArgs e)

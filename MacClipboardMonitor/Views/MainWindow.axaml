@@ -108,6 +108,7 @@
                         Height="34"
                         CornerRadius="17"
                         Margin="0,0,6,0"
+                        IsVisible="{Binding IsAskAiEnabled}"
                         ToolTip.Tip="Ask AI (Cursor / OpenCode)">
                     <TextBlock Text="✦" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Button>
@@ -120,7 +121,7 @@
                         CornerRadius="17"
                         Margin="0,0,6,0"
                         ToolTip.Tip="{Binding PauseButtonText}">
-                    <TextBlock Text="⏸" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding PauseButtonGlyph}" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Button>
 
                 <Button Grid.Column="3" 
@@ -725,22 +726,35 @@
                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
                                    Text="Opt-in: permite que un cliente MCP local envíe texto al portapapeles. Sin autenticación extra." />
 
-                        <TextBlock Text="Ask AI — Cursor API key (opcional si usas CURSOR_API_KEY)"
+                        <TextBlock Text="Ask AI (Cursor / OpenCode)"
                                    FontSize="12"
                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
-                        <TextBox Text="{Binding CursorApiKey}"
-                                 PasswordChar="•"
-                                 FontSize="12" />
-                        <TextBlock Text="Ruta OpenCode"
-                                   FontSize="12"
-                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
-                        <TextBox Text="{Binding OpenCodeExecutable}"
-                                 FontSize="12"
-                                 Watermark="opencode" />
+                        <ToggleSwitch IsChecked="{Binding IsAskAiEnabled}"
+                                      OnContent="Activado"
+                                      OffContent="Desactivado"
+                                      Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}" />
                         <TextBlock FontSize="10.5"
                                    TextWrapping="Wrap"
                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
-                                   Text="✦ Ask AI: prompt → Cursor o OpenCode → código al historial. Ver docs/agents-bridge.md" />
+                                   Text="Opt-in: muestra el botón ✦ y la opción del menú. Desactívalo para ocultar el prompt por completo." />
+                        <StackPanel Spacing="8" IsVisible="{Binding IsAskAiEnabled}">
+                            <TextBlock Text="Cursor API key (opcional si usas CURSOR_API_KEY)"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                            <TextBox Text="{Binding CursorApiKey}"
+                                     PasswordChar="•"
+                                     FontSize="12" />
+                            <TextBlock Text="Ruta OpenCode"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                            <TextBox Text="{Binding OpenCodeExecutable}"
+                                     FontSize="12"
+                                     Watermark="opencode" />
+                            <TextBlock FontSize="10.5"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                       Text="Prompt → Cursor o OpenCode → código al historial. Ver docs/agents-bridge.md" />
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </Border>

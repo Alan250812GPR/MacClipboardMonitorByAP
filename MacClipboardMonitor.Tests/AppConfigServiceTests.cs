@@ -34,6 +34,13 @@ public class AppConfigServiceTests
     }
 
     [Fact]
+    public void AskAiEnabled_DefaultsToFalse()
+    {
+        var cfg = new AppConfigService();
+        Assert.False(cfg.AskAiEnabled);
+    }
+
+    [Fact]
     public void DefaultRetention_IsLessAggressiveThanLegacy()
     {
         var cfg = new AppConfigService();

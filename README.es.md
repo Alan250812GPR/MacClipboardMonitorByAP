@@ -98,15 +98,11 @@ También puedes generar el `.dmg` localmente con `./MacClipboardMonitor/build_in
 ### Opción B — Desde el código fuente
 
 ```bash
-# Compilar
-dotnet build MacClipboardMonitor.sln -c Release
-
-# Ejecutar con Terminal (desarrollo)
-dotnet run --project MacClipboardMonitor
-
-# Ejecutar sin Terminal (publica y abre el .app)
+# Recomendado: genera el .app y lo abre SIN ventana de Terminal
 ./MacClipboardMonitor/run_app.sh
 ```
+
+**No hagas doble clic** en el binario `bin/.../MacClipboardMonitor`: macOS abre Terminal y, si la cierras, se cierra la app. Abre siempre **`MacClipboardMonitor.app`**.
 
 ---
 

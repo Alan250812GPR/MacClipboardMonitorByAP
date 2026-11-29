@@ -1,5 +1,21 @@
 # Opening unsigned builds (Gatekeeper)
 
+## Important: open the `.app`, never the raw binary
+
+If you double-click `MacClipboardMonitor` inside `bin/.../osx-arm64/` (the Unix executable), macOS opens **Terminal**. Closing that window kills the app.
+
+Always launch:
+
+```bash
+open MacClipboardMonitor/InstallerBuild/MacClipboardMonitor.app
+# or
+./MacClipboardMonitor/run_app.sh
+```
+
+Or double-click **`MacClipboardMonitor.app`** (the package with the icon), not the file named only `MacClipboardMonitor`.
+
+---
+
 MacClipboardMonitor Releases are **self-contained but not notarized** (no Apple Developer ID signing for distribution). macOS may show:
 
 > “MacClipboardMonitor” cannot be opened because the developer cannot be verified.

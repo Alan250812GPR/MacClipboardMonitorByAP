@@ -65,12 +65,14 @@ brew install --cask macclipboardmonitor
 ### Option C — From source
 
 ```bash
-dotnet build MacClipboardMonitor.sln -c Release
-dotnet run --project MacClipboardMonitor
-# or package:
+# Recommended: builds .app and opens it WITHOUT a Terminal window
 ./MacClipboardMonitor/run_app.sh
+
+# Or DMG installer
 ./MacClipboardMonitor/build_installer.sh
 ```
+
+Do **not** double-click the raw binary under `bin/.../MacClipboardMonitor` — macOS will open Terminal and closing it quits the app. Always open **`MacClipboardMonitor.app`**.
 
 Requires .NET 8 SDK to build. End-user Release binaries are self-contained.
 

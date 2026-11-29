@@ -22,69 +22,16 @@ mkdir -p "$APP_BUNDLE_DIR/Contents/Resources"
 echo "🔨 Compilando el proyecto en modo Release (arm64)..."
 dotnet publish -c Release -r osx-arm64 --self-contained true -p:PublishSingleFile=true
 
-echo "📦 Copiando binarios al paquete .app..."
-cp "$PUBLISH_DIR/$APP_NAME" "$APP_BUNDLE_DIR/Contents/MacOS/"
-chmod +x "$APP_BUNDLE_DIR/Contents/MacOS/$APP_NAME"
-
-echo "🎨 Generando icono .icns desde Assets/tray.png..."
-ICONSET="$APP_BUNDLE_DIR/Contents/Resources/icon.iconset"
-mkdir -p "$ICONSET"
-if command -v sips >/dev/null 2>&1; then
-  for size in 16 32 128 256 512 1024; do
-    cp "$ASSETS_DIR/tray.png" "$ICONSET/icon_${size}x${size}.png"
-    sips -z "$size" "$size" "$ICONSET/icon_${size}x${size}.png" >/dev/null 2>&1 || true
-  done
-elif command -v magick >/dev/null 2>&1; then
-  for size in 16 32 128 256 512 1024; do
-    magick "$ASSETS_DIR/tray.png" -resize "$size"x"$size" "$ICONSET/icon_${size}x${size}.png"
-  done
-else
-  echo "⚠️  No se encontró 'sips' ni 'magick': el icono se omitirá."
-fi
-if [ -f "$ICONSET/icon_1024x1024.png" ]; then
-  iconutil -c icns "$ICONSET" -o "$APP_BUNDLE_DIR/Contents/Resources/$APP_NAME.icns"
-  echo "✅ Icono .icns generado."
-fi
-
-echo "📝 Generando Info.plist (versión $APP_VERSION)..."
-cat > "$APP_BUNDLE_DIR/Contents/Info.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleExecutable</key>
-    <string>$APP_NAME</string>
-    <key>CFBundleIdentifier</key>
-    <string>com.smartraccoon.macclipboardmonitor</string>
-    <key>CFBundleName</key>
-    <string>$APP_NAME</string>
-    <key>CFBundleIconFile</key>
-    <string>$APP_NAME.icns</string>
-    <key>CFBundleShortVersionString</key>
-    <string>$APP_VERSION</string>
-    <key>CFBundleVersion</key>
-    <string>$APP_VERSION</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>13.0</string>
-    <key>LSUIElement</key>
-    <true/>
-    <key>NSAccessibilityUsageDescription</key>
-    <string>Necesario para capturar el atajo global Ctrl+Cmd+V y simular el pegado directo en otras apps.</string>
-</dict>
-</plist>
-EOF
+echo "📦 Empaquetando .app (LSUIElement — sin Dock ni Terminal)..."
+bash "$SCRIPT_DIR/package_app_bundle.sh" "$PUBLISH_DIR/$APP_NAME" "$APP_BUNDLE_DIR" "$APP_VERSION"
+# También junto a publish/ para no abrir el binario suelto por error
+rm -rf "$PUBLISH_DIR/$APP_NAME.app"
+cp -R "$APP_BUNDLE_DIR" "$PUBLISH_DIR/$APP_NAME.app"
 
 if [ -n "$DEVELOPER_ID_APPLICATION" ]; then
   echo "🔐 Firmar con Developer ID: $DEVELOPER_ID_APPLICATION"
   codesign --deep --force --sign "$DEVELOPER_ID_APPLICATION" "$APP_BUNDLE_DIR/Contents/MacOS/$APP_NAME"
   codesign --deep --force --sign "$DEVELOPER_ID_APPLICATION" "$APP_BUNDLE_DIR"
-fi
-
-# Notarización desactivada a propósito (distribución unsigned).
-# Ver docs/gatekeeper.md. Firma ad-hoc opcional si no hay Developer ID:
-if [ -z "$DEVELOPER_ID_APPLICATION" ]; then
-  echo "🔏 Firma ad-hoc (no pasa Gatekeeper completo)..."
-  codesign --force --deep -s - "$APP_BUNDLE_DIR" >/dev/null 2>&1 || true
 fi
 
 echo "💿 Creando imagen de disco (.dmg)..."

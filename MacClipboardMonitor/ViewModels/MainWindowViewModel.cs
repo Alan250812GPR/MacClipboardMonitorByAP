@@ -25,12 +25,14 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     private readonly IClipboardRepository _repository;
     private readonly IPasteService _pasteService;
     private readonly AgentBridgeFacade _agentBridge;
+    private readonly SafeCacheCleanerService _safeCacheCleaner = new();
     private readonly IDisposable _clipboardSubscription;
     private readonly IDisposable _purgeSubscription;
     private readonly IDisposable? _filterSubscription;
     private readonly SourceList<ClipboardItem> _historyList = new SourceList<ClipboardItem>();
     private readonly Task _historyLoaded;
     private CancellationTokenSource? _askAiCts;
+    private CancellationTokenSource? _cacheCleanCts;
     private bool _disposed;
 
     public ICommand ClearHistoryCommand { get; }
@@ -60,6 +62,8 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     public ICommand OpenAccessibilitySettingsCommand { get; }
     public ICommand VerifyPermissionCommand { get; }
     public ICommand SkipWelcomeCommand { get; }
+    public ICommand CleanSafeCacheCommand { get; }
+    public ICommand CancelCacheCleanCommand { get; }
 
     // Comparador estable: fijadas arriba, luego fecha DESC, id DESC
     private static readonly IComparer<ClipboardItem> HistoryComparer = Comparer<ClipboardItem>.Create((a, b) =>
@@ -473,6 +477,48 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private bool _isCacheCleaning;
+    public bool IsCacheCleaning
+    {
+        get => _isCacheCleaning;
+        private set
+        {
+            if (_isCacheCleaning == value) return;
+            this.RaiseAndSetIfChanged(ref _isCacheCleaning, value);
+            this.RaisePropertyChanged(nameof(CanCleanSafeCache));
+        }
+    }
+
+    public bool CanCleanSafeCache => !IsCacheCleaning;
+
+    private double _cacheCleanProgress;
+    public double CacheCleanProgress
+    {
+        get => _cacheCleanProgress;
+        private set => this.RaiseAndSetIfChanged(ref _cacheCleanProgress, value);
+    }
+
+    private string _cacheCleanStatus = "Libera cachés, logs y temporales antiguos del usuario.";
+    public string CacheCleanStatus
+    {
+        get => _cacheCleanStatus;
+        private set => this.RaiseAndSetIfChanged(ref _cacheCleanStatus, value ?? string.Empty);
+    }
+
+    private string _cacheCleanFreedDisplay = "—";
+    public string CacheCleanFreedDisplay
+    {
+        get => _cacheCleanFreedDisplay;
+        private set => this.RaiseAndSetIfChanged(ref _cacheCleanFreedDisplay, value ?? "—");
+    }
+
+    private string _cacheCleanDetail = string.Empty;
+    public string CacheCleanDetail
+    {
+        get => _cacheCleanDetail;
+        private set => this.RaiseAndSetIfChanged(ref _cacheCleanDetail, value ?? string.Empty);
+    }
+
     private bool _isRecordingHotkey;
 
     public bool IsRecordingHotkey
@@ -579,6 +625,8 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
         OpenAccessibilitySettingsCommand = ReactiveCommand.Create(AccessibilityPermissionService.OpenSettings);
         VerifyPermissionCommand = ReactiveCommand.CreateFromTask(VerifyPermissionAsync);
         SkipWelcomeCommand = ReactiveCommand.Create(SkipWelcome);
+        CleanSafeCacheCommand = ReactiveCommand.CreateFromTask(CleanSafeCacheAsync);
+        CancelCacheCleanCommand = ReactiveCommand.Create(CancelCacheClean);
 
         RequestEncryptCommand = ReactiveCommand.Create<ClipboardItem>(RequestEncrypt);
         ConfirmEncryptCommand = ReactiveCommand.CreateFromTask(ConfirmEncryptAsync);
@@ -1057,6 +1105,72 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
         IsRecordingHotkey = false;
     }
 
+    private async Task CleanSafeCacheAsync()
+    {
+        if (IsCacheCleaning) return;
+
+        _cacheCleanCts?.Cancel();
+        _cacheCleanCts?.Dispose();
+        _cacheCleanCts = new CancellationTokenSource();
+
+        IsCacheCleaning = true;
+        CacheCleanProgress = 0;
+        CacheCleanFreedDisplay = "0 B";
+        CacheCleanStatus = "Analizando cachés…";
+        CacheCleanDetail = string.Empty;
+
+        var progress = new Progress<CacheCleanProgress>(p =>
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                CacheCleanProgress = p.Percent;
+                CacheCleanFreedDisplay = SafeCacheCleanerService.FormatBytes(p.BytesFreed);
+                CacheCleanStatus = p.Phase switch
+                {
+                    "Analizando" => $"Analizando… {p.TotalEligible} archivos candidatos",
+                    "Eliminando" => $"Eliminando… {p.FilesDeleted}/{p.TotalEligible}",
+                    "Completado" => "Completado",
+                    _ => p.Phase
+                };
+                CacheCleanDetail = p.CurrentPath;
+            });
+        });
+
+        try
+        {
+            var result = await _safeCacheCleaner.CleanAsync(progress, _cacheCleanCts.Token);
+            CacheCleanProgress = 100;
+            CacheCleanFreedDisplay = SafeCacheCleanerService.FormatBytes(result.BytesFreed);
+            CacheCleanDetail = string.Empty;
+            var skipped = result.ErrorsSkipped > 0
+                ? $" · {result.ErrorsSkipped} omitidos"
+                : string.Empty;
+            CacheCleanStatus =
+                $"Completado · {result.FilesDeleted} archivos · {SafeCacheCleanerService.FormatBytes(result.BytesFreed)} liberados{skipped}";
+        }
+        catch (OperationCanceledException)
+        {
+            CacheCleanStatus = "Cancelado.";
+            CacheCleanDetail = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            CacheCleanStatus = "Error: " + ex.Message;
+            CacheCleanDetail = string.Empty;
+        }
+        finally
+        {
+            IsCacheCleaning = false;
+        }
+    }
+
+    private void CancelCacheClean()
+    {
+        if (!IsCacheCleaning) return;
+        try { _cacheCleanCts?.Cancel(); } catch { }
+        CacheCleanStatus = "Cancelando…";
+    }
+
     private void OpenAskAi()
     {
         if (!IsAskAiEnabled) return;
@@ -1287,6 +1401,10 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
         try { _askAiCts?.Cancel(); } catch { }
         _askAiCts?.Dispose();
         _askAiCts = null;
+
+        try { _cacheCleanCts?.Cancel(); } catch { }
+        _cacheCleanCts?.Dispose();
+        _cacheCleanCts = null;
 
         _clipboardSubscription?.Dispose();
         _purgeSubscription?.Dispose();

@@ -56,6 +56,17 @@
             <Setter Property="Background" Value="{DynamicResource SystemControlHighlightListAccentLowBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource SystemControlHighlightAccentBrush}"/>
         </Style>
+
+        <Style Selector="ProgressBar.cache-clean">
+            <Setter Property="Foreground">
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                    <GradientStop Offset="0" Color="#6C63FF"/>
+                    <GradientStop Offset="0.5" Color="#7C6CFF"/>
+                    <GradientStop Offset="1" Color="#4CC9F0"/>
+                </LinearGradientBrush>
+            </Setter>
+            <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundBaseLowBrush}"/>
+        </Style>
     </Window.Styles>
 
     <Border BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1" CornerRadius="12">
@@ -755,6 +766,87 @@
                                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
                                        Text="Prompt → Cursor o OpenCode → código al historial. Ver docs/agents-bridge.md" />
                         </StackPanel>
+
+                        <TextBlock Text="Limpieza"
+                                   FontSize="12"
+                                   Margin="0,6,0,0"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                        <Border Padding="12,10"
+                                CornerRadius="8"
+                                Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+                                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                                BorderThickness="1">
+                            <StackPanel Spacing="10">
+                                <TextBlock FontSize="10.5"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                           Text="Limpieza conservadora: solo cachés regenerables con ≥3 días de antigüedad. Omite apps en ejecución, datos de Apple/sesión (cookies, WebKit, HTTPStorages) y preferencias. No afecta el rendimiento de las apps abiertas." />
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Button Grid.Column="0"
+                                            Content="Borrar caché seguro"
+                                            Command="{Binding CleanSafeCacheCommand}"
+                                            IsEnabled="{Binding CanCleanSafeCache}"
+                                            HorizontalAlignment="Stretch"
+                                            CornerRadius="8"
+                                            Padding="10,8" />
+                                    <Button Grid.Column="1"
+                                            Content="Cancelar"
+                                            Margin="8,0,0,0"
+                                            Command="{Binding CancelCacheCleanCommand}"
+                                            IsVisible="{Binding IsCacheCleaning}"
+                                            CornerRadius="8"
+                                            Padding="10,8" />
+                                </Grid>
+
+                                <StackPanel Spacing="6" IsVisible="{Binding IsCacheCleaning}">
+                                    <ProgressBar Classes="cache-clean"
+                                                 Minimum="0"
+                                                 Maximum="100"
+                                                 Height="8"
+                                                 CornerRadius="4"
+                                                 Value="{Binding CacheCleanProgress}" />
+                                    <TextBlock Text="{Binding CacheCleanDetail}"
+                                               FontSize="10"
+                                               TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                                </StackPanel>
+
+                                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !IsCacheCleaning}">
+                                    <TextBlock Grid.Column="0"
+                                               Text="{Binding CacheCleanStatus}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center"
+                                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                                    <StackPanel Grid.Column="1"
+                                                Margin="10,0,0,0"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Center">
+                                        <TextBlock Text="Recuperado"
+                                                   FontSize="9"
+                                                   HorizontalAlignment="Right"
+                                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                                        <TextBlock Text="{Binding CacheCleanFreedDisplay}"
+                                                   FontSize="16"
+                                                   FontWeight="Bold"
+                                                   HorizontalAlignment="Right"
+                                                   Foreground="{DynamicResource SystemControlHighlightAccentBrush}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel Spacing="4" IsVisible="{Binding IsCacheCleaning}">
+                                    <TextBlock Text="{Binding CacheCleanStatus}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                                    <TextBlock Text="{Binding CacheCleanFreedDisplay, StringFormat='Liberados: {0}'}"
+                                               FontSize="13"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource SystemControlHighlightAccentBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </Border>

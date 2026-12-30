@@ -847,8 +847,156 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
+
+                        <TextBlock Text="Restos de apps desinstaladas"
+                                   FontSize="12"
+                                   Margin="0,6,0,0"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                        <Border Padding="12,10"
+                                CornerRadius="8"
+                                Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+                                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                                BorderThickness="1">
+                            <StackPanel Spacing="10">
+                                <TextBlock FontSize="10.5"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                           Text="Función aparte de borrar caché. Busca carpetas, preferencias y LaunchAgents de apps que ya no están instaladas. Primero muestra la lista; no borra nada hasta que confirmes." />
+
+                                <Button Content="Buscar restos de apps"
+                                        Command="{Binding ScanOrphanedAppsCommand}"
+                                        IsEnabled="{Binding CanScanOrphanedApps}"
+                                        HorizontalAlignment="Stretch"
+                                        CornerRadius="8"
+                                        Padding="10,8" />
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Grid.Column="0"
+                                               Text="{Binding OrphanScanStatus}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center"
+                                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                                    <StackPanel Grid.Column="1"
+                                                Margin="10,0,0,0"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Center">
+                                        <TextBlock Text="Detectado"
+                                                   FontSize="9"
+                                                   HorizontalAlignment="Right"
+                                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                                        <TextBlock Text="{Binding OrphanFreedDisplay}"
+                                                   FontSize="16"
+                                                   FontWeight="Bold"
+                                                   HorizontalAlignment="Right"
+                                                   Foreground="{DynamicResource SystemControlHighlightAccentBrush}" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
+            </Border>
+
+            <!-- Revisión de restos de apps desinstaladas (función independiente) -->
+            <Border Grid.Row="0"
+                    Grid.RowSpan="4"
+                    CornerRadius="12"
+                    Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                    IsVisible="{Binding IsOrphanReviewOpen}">
+                <Grid Margin="16">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock Text="Restos de apps"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+                        <Button Classes="icon-button"
+                                Width="30"
+                                Height="30"
+                                CornerRadius="15"
+                                HorizontalAlignment="Right"
+                                Command="{Binding CloseOrphanReviewCommand}"
+                                ToolTip.Tip="Cerrar revisión">
+                            <TextBlock Text="✕" FontSize="13" FontWeight="Bold"
+                                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
+                    </Grid>
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{Binding OrphanScanStatus}"
+                                       FontSize="11"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                            <ProgressBar IsVisible="{Binding IsOrphanScanRunning}"
+                                         IsIndeterminate="True"
+                                         Height="8"
+                                         CornerRadius="4" />
+                            <ItemsControl ItemsSource="{Binding OrphanGroups}"
+                                          IsVisible="{Binding HasOrphanGroups}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:OrphanedAppGroup">
+                                        <Border Padding="8,8"
+                                                Margin="0,0,0,6"
+                                                CornerRadius="8"
+                                                Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+                                                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                                                BorderThickness="1">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <CheckBox Grid.Column="0"
+                                                          IsChecked="{Binding IsSelected}"
+                                                          VerticalAlignment="Top"
+                                                          Margin="0,2,8,0" />
+                                                <StackPanel Grid.Column="1" Spacing="2">
+                                                    <TextBlock Text="{Binding DisplayName}"
+                                                               FontSize="13"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+                                                    <TextBlock Text="{Binding IdentityDisplay}"
+                                                               FontSize="10"
+                                                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                                                    <TextBlock Text="{Binding SizeDisplay}"
+                                                               FontSize="11"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource SystemControlHighlightAccentBrush}" />
+                                                    <TextBlock Text="{Binding PathSummary}"
+                                                               FontSize="9.5"
+                                                               TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                        <Button Grid.Column="0"
+                                Content="Borrar seleccionados"
+                                Command="{Binding DeleteSelectedOrphansCommand}"
+                                IsEnabled="{Binding CanDeleteSelectedOrphans}"
+                                HorizontalAlignment="Stretch"
+                                CornerRadius="8"
+                                Padding="10,8" />
+                        <Button Grid.Column="1"
+                                Content="Cancelar"
+                                Margin="8,0,0,0"
+                                Command="{Binding CancelOrphanScanCommand}"
+                                IsVisible="{Binding IsOrphanScanRunning}"
+                                CornerRadius="8"
+                                Padding="10,8" />
+                    </Grid>
+                </Grid>
             </Border>
 
             <!-- Ask AI (puente fino Cursor / OpenCode) -->

@@ -281,6 +281,10 @@ public partial class MainWindow : Window
                 {
                     vm.CloseAskAi();
                 }
+                else if (vm.IsOrphanReviewOpen)
+                {
+                    vm.CloseOrphanReview();
+                }
                 else if (vm.IsSettingsOpen)
                 {
                     vm.CloseSettings();

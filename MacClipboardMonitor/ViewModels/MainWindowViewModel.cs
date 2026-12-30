@@ -26,6 +26,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     private readonly IPasteService _pasteService;
     private readonly AgentBridgeFacade _agentBridge;
     private readonly SafeCacheCleanerService _safeCacheCleaner = new();
+    private readonly OrphanedAppScannerService _orphanedAppScanner = new();
     private readonly IDisposable _clipboardSubscription;
     private readonly IDisposable _purgeSubscription;
     private readonly IDisposable? _filterSubscription;
@@ -33,6 +34,7 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     private readonly Task _historyLoaded;
     private CancellationTokenSource? _askAiCts;
     private CancellationTokenSource? _cacheCleanCts;
+    private CancellationTokenSource? _orphanScanCts;
     private bool _disposed;
 
     public ICommand ClearHistoryCommand { get; }
@@ -64,6 +66,10 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
     public ICommand SkipWelcomeCommand { get; }
     public ICommand CleanSafeCacheCommand { get; }
     public ICommand CancelCacheCleanCommand { get; }
+    public ICommand ScanOrphanedAppsCommand { get; }
+    public ICommand DeleteSelectedOrphansCommand { get; }
+    public ICommand CancelOrphanScanCommand { get; }
+    public ICommand CloseOrphanReviewCommand { get; }
 
     // Comparador estable: fijadas arriba, luego fecha DESC, id DESC
     private static readonly IComparer<ClipboardItem> HistoryComparer = Comparer<ClipboardItem>.Create((a, b) =>
@@ -486,10 +492,63 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
             if (_isCacheCleaning == value) return;
             this.RaiseAndSetIfChanged(ref _isCacheCleaning, value);
             this.RaisePropertyChanged(nameof(CanCleanSafeCache));
+            this.RaisePropertyChanged(nameof(CanScanOrphanedApps));
         }
     }
 
-    public bool CanCleanSafeCache => !IsCacheCleaning;
+    public bool CanCleanSafeCache => !IsCacheCleaning && !IsOrphanScanRunning && !IsOrphanDeleting;
+
+    public ObservableCollection<OrphanedAppGroup> OrphanGroups { get; } = new();
+
+    private bool _isOrphanReviewOpen;
+    public bool IsOrphanReviewOpen
+    {
+        get => _isOrphanReviewOpen;
+        set => this.RaiseAndSetIfChanged(ref _isOrphanReviewOpen, value);
+    }
+
+    private bool _isOrphanScanRunning;
+    public bool IsOrphanScanRunning
+    {
+        get => _isOrphanScanRunning;
+        private set
+        {
+            if (_isOrphanScanRunning == value) return;
+            this.RaiseAndSetIfChanged(ref _isOrphanScanRunning, value);
+            RaiseOrphanUiState();
+        }
+    }
+
+    private bool _isOrphanDeleting;
+    public bool IsOrphanDeleting
+    {
+        get => _isOrphanDeleting;
+        private set
+        {
+            if (_isOrphanDeleting == value) return;
+            this.RaiseAndSetIfChanged(ref _isOrphanDeleting, value);
+            RaiseOrphanUiState();
+        }
+    }
+
+    public bool CanScanOrphanedApps => !IsOrphanScanRunning && !IsOrphanDeleting && !IsCacheCleaning;
+    public bool CanDeleteSelectedOrphans =>
+        !IsOrphanScanRunning && !IsOrphanDeleting && OrphanGroups.Any(g => g.IsSelected);
+    public bool HasOrphanGroups => OrphanGroups.Count > 0;
+
+    private string _orphanScanStatus = "Detecta carpetas y preferencias de apps que ya no están instaladas.";
+    public string OrphanScanStatus
+    {
+        get => _orphanScanStatus;
+        private set => this.RaiseAndSetIfChanged(ref _orphanScanStatus, value ?? string.Empty);
+    }
+
+    private string _orphanFreedDisplay = "—";
+    public string OrphanFreedDisplay
+    {
+        get => _orphanFreedDisplay;
+        private set => this.RaiseAndSetIfChanged(ref _orphanFreedDisplay, value ?? "—");
+    }
 
     private double _cacheCleanProgress;
     public double CacheCleanProgress
@@ -627,6 +686,10 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
         SkipWelcomeCommand = ReactiveCommand.Create(SkipWelcome);
         CleanSafeCacheCommand = ReactiveCommand.CreateFromTask(CleanSafeCacheAsync);
         CancelCacheCleanCommand = ReactiveCommand.Create(CancelCacheClean);
+        ScanOrphanedAppsCommand = ReactiveCommand.CreateFromTask(ScanOrphanedAppsAsync);
+        DeleteSelectedOrphansCommand = ReactiveCommand.CreateFromTask(DeleteSelectedOrphansAsync);
+        CancelOrphanScanCommand = ReactiveCommand.Create(CancelOrphanScan);
+        CloseOrphanReviewCommand = ReactiveCommand.Create(CloseOrphanReview);
 
         RequestEncryptCommand = ReactiveCommand.Create<ClipboardItem>(RequestEncrypt);
         ConfirmEncryptCommand = ReactiveCommand.CreateFromTask(ConfirmEncryptAsync);
@@ -1101,8 +1164,130 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
 
     public void CloseSettings()
     {
+        CloseOrphanReview();
         IsSettingsOpen = false;
         IsRecordingHotkey = false;
+    }
+
+    public void CloseOrphanReview()
+    {
+        if (IsOrphanScanRunning || IsOrphanDeleting)
+            CancelOrphanScan();
+        IsOrphanReviewOpen = false;
+    }
+
+    private void RaiseOrphanUiState()
+    {
+        this.RaisePropertyChanged(nameof(CanScanOrphanedApps));
+        this.RaisePropertyChanged(nameof(CanDeleteSelectedOrphans));
+        this.RaisePropertyChanged(nameof(CanCleanSafeCache));
+        this.RaisePropertyChanged(nameof(HasOrphanGroups));
+    }
+
+    private async Task ScanOrphanedAppsAsync()
+    {
+        if (!CanScanOrphanedApps) return;
+
+        _orphanScanCts?.Cancel();
+        _orphanScanCts?.Dispose();
+        _orphanScanCts = new CancellationTokenSource();
+
+        IsOrphanScanRunning = true;
+        IsOrphanReviewOpen = true;
+        OrphanScanStatus = "Inventariando apps instaladas…";
+        OrphanGroups.Clear();
+        RaiseOrphanUiState();
+
+        try
+        {
+            var result = await _orphanedAppScanner.ScanAsync(_orphanScanCts.Token);
+            OrphanGroups.Clear();
+            foreach (var group in result.Groups)
+            {
+                group.PropertyChanged += OnOrphanGroupPropertyChanged;
+                OrphanGroups.Add(group);
+            }
+
+            if (!result.InventoryAvailable)
+            {
+                OrphanScanStatus = result.Message ?? "No se pudo inventariar las apps instaladas.";
+            }
+            else if (OrphanGroups.Count == 0)
+            {
+                OrphanScanStatus = result.Message ?? "No se encontraron restos de apps desinstaladas.";
+            }
+            else
+            {
+                var total = OrphanGroups.Sum(g => g.Bytes);
+                OrphanScanStatus = $"{OrphanGroups.Count} apps desinstaladas · revisa y confirma antes de borrar.";
+                OrphanFreedDisplay = SafeCacheCleanerService.FormatBytes(total);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            OrphanScanStatus = "Escaneo cancelado.";
+        }
+        catch (Exception ex)
+        {
+            OrphanScanStatus = "Error: " + ex.Message;
+        }
+        finally
+        {
+            IsOrphanScanRunning = false;
+            RaiseOrphanUiState();
+        }
+    }
+
+    private async Task DeleteSelectedOrphansAsync()
+    {
+        if (!CanDeleteSelectedOrphans) return;
+
+        _orphanScanCts?.Cancel();
+        _orphanScanCts?.Dispose();
+        _orphanScanCts = new CancellationTokenSource();
+
+        IsOrphanDeleting = true;
+        OrphanScanStatus = "Eliminando restos seleccionados…";
+
+        try
+        {
+            var result = await _orphanedAppScanner.DeleteSelectedAsync(OrphanGroups, _orphanScanCts.Token);
+            OrphanFreedDisplay = SafeCacheCleanerService.FormatBytes(result.BytesFreed);
+            var skipped = result.ErrorsSkipped + result.GroupsSkipped;
+            var skippedText = skipped > 0 ? $" · {skipped} omitidos" : string.Empty;
+            OrphanScanStatus =
+                $"Completado · {result.PathsDeleted} rutas · {SafeCacheCleanerService.FormatBytes(result.BytesFreed)} liberados{skippedText}";
+
+            foreach (var group in OrphanGroups.ToList())
+                group.PropertyChanged -= OnOrphanGroupPropertyChanged;
+            OrphanGroups.Clear();
+        }
+        catch (OperationCanceledException)
+        {
+            OrphanScanStatus = "Borrado cancelado.";
+        }
+        catch (Exception ex)
+        {
+            OrphanScanStatus = "Error: " + ex.Message;
+        }
+        finally
+        {
+            IsOrphanDeleting = false;
+            RaiseOrphanUiState();
+        }
+    }
+
+    private void CancelOrphanScan()
+    {
+        if (!IsOrphanScanRunning && !IsOrphanDeleting) return;
+        try { _orphanScanCts?.Cancel(); } catch { }
+        OrphanScanStatus = "Cancelando…";
+    }
+
+    private void OnOrphanGroupPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(OrphanedAppGroup.IsSelected))
+            this.RaisePropertyChanged(nameof(CanDeleteSelectedOrphans));
     }
 
     private async Task CleanSafeCacheAsync()
@@ -1405,6 +1590,10 @@ public class MainWindowViewModel : ViewModelBase, IDisposable
         try { _cacheCleanCts?.Cancel(); } catch { }
         _cacheCleanCts?.Dispose();
         _cacheCleanCts = null;
+
+        try { _orphanScanCts?.Cancel(); } catch { }
+        _orphanScanCts?.Dispose();
+        _orphanScanCts = null;
 
         _clipboardSubscription?.Dispose();
         _purgeSubscription?.Dispose();

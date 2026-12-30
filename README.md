@@ -84,7 +84,7 @@ Requires .NET 8 SDK to build. End-user Release binaries are self-contained.
 2. Press `Ctrl + Cmd + V` or click the menu bar icon.
 3. **Enter** paste & hide · **Shift+Enter** / click to copy · double-click paste · right-click preview.
 4. **📌** pins an item · **🔒** encrypts text with a tag · **⏸** pauses capture.
-5. Settings: hotkey, launch at login, retention, ignore apps, MCP.
+5. Settings: hotkey, launch at login, retention, ignore apps, MCP, **safe cache clean**, and a separate **Find leftover apps** review (nothing is deleted until you confirm).
 
 **Accessibility** is required only for direct paste. Copy-on-click works without it.
 

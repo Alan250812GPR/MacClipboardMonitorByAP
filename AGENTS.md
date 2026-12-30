@@ -48,6 +48,8 @@ MacClipboardMonitor/
 │   ├── AppConfigService.cs             # Config JSON en ~/ (hotkey configurable)
 │   ├── EncryptionService.cs            # AES-256-CBC para entradas encriptadas
 │   ├── AutoStartManager.cs             # LaunchAgent para iniciar al login
+│   ├── SafeCacheCleanerService.cs      # Limpieza conservadora de cachés
+│   ├── OrphanedAppScannerService.cs    # Restos de apps desinstaladas (función aparte)
 │   ├── AgentBridgeFacade.cs            # Ask AI: Cursor + OpenCode
 │   ├── CursorAgentBridge.cs            # Sidecar Node @cursor/sdk
 │   ├── OpenCodeAgentBridge.cs          # opencode run --format json
@@ -193,9 +195,13 @@ dotnet run --project MacClipboardMonitor
   y se libera al borrar/purgar/cerrar.
 - **Índices SQLite:** `EnsureSchemaColumns` crea índices idempotentes en
   `CreatedAt`, `ImageHash` y `(Type, CreatedAt)`.
-- **Overlays internos:** la vista previa de imágenes y el panel de Ajustes son overlays
-  dentro de la misma ventana (no son ventanas nuevas); se controlan con
-  `IsImagePreviewOpen` / `IsSettingsOpen`.
+- **Limpieza de caché vs restos de apps:** `SafeCacheCleanerService` borra solo
+  cachés regenerables. `OrphanedAppScannerService` es una función **aparte**:
+  inventaría apps instaladas, lista restos de las que ya no existen y borra
+  únicamente lo que el usuario marca en el overlay `IsOrphanReviewOpen`.
+- **Overlays internos:** la vista previa de imágenes, Ajustes y la revisión de
+  restos de apps son overlays dentro de la misma ventana (no son ventanas nuevas);
+  se controlan con `IsImagePreviewOpen` / `IsSettingsOpen` / `IsOrphanReviewOpen`.
 - **TrayIcon:** se crea en `App.SetupTrayIcon` y se guarda en un campo para que no sea
   recolectado por el GC. El ícono es un PNG de plantilla (`MacOSProperties.IsTemplateIcon`).
 - **Ventana sin marco:** `SystemDecorations=None`, `Topmost=True`, `CornerRadius=12`;

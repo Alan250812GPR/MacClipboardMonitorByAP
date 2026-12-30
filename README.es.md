@@ -112,7 +112,7 @@ También puedes generar el `.dmg` localmente con `./MacClipboardMonitor/build_in
 2. Pulsa `Ctrl + Cmd + V` o el ícono de la barra de menú.
 3. **Enter** pega y oculta · **Shift+Enter** / clic copia · doble clic pega · clic derecho preview · **📌** fija · **⏸** pausa.
 4. **🔒** encripta texto con tag · **✎** edita el tag.
-5. Ajustes: atajo, login, retención, apps ignoradas, MCP.
+5. Ajustes: atajo, login, retención, apps ignoradas, MCP, **Borrar caché seguro** y, por separado, **Buscar restos de apps** (revisión y confirmación antes de borrar).
 
 **Atajos de teclado**
 
